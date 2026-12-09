@@ -1,15 +1,24 @@
+@file:OptIn(ExperimentalSchemaGeneratorApi::class)
+
 package me.kpavlov.kt.schema.generator.json.serialization
 
-import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.json.shouldEqualJson
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.serializer
+import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
+import me.kpavlov.kt.schema.generator.json.DefinitionNamingStrategy
+import me.kpavlov.kt.schema.generator.json.JsonSchemaConfig
 import me.kpavlov.kt.schema.generator.json.serialization.SerializationClassJsonSchemaGenerator.Companion.jsonSchemaOf
+import me.kpavlov.kt.schema.generator.json.withDefinitionNamingStrategy
 import me.kpavlov.kt.schema.json.encodeToString
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
@@ -153,6 +162,56 @@ class SerialNameCollisionTest {
         val all: List<OkResult>,
     )
 
+    @Serializable
+    sealed interface Shape {
+        @Serializable
+        @SerialName("item")
+        data class Item(
+            val radius: Double,
+        ) : Shape
+    }
+
+    @Serializable
+    sealed interface Event {
+        @Serializable
+        @SerialName("item")
+        data class Item(
+            val name: String,
+            val count: Int,
+        ) : Event
+    }
+
+    @Serializable
+    data class SubtypeClashHolder(
+        val shape: Shape,
+        val event: Event,
+    )
+
+    @Serializable
+    data class ReversedSubtypeClashHolder(
+        val event: Event,
+        val shape: Shape,
+    )
+
+    @Serializable
+    @SerialName("Gen")
+    data class GenFirst<T>(
+        val value: T,
+    )
+
+    @Serializable
+    @SerialName("Gen")
+    data class GenSecond<T>(
+        val other: T,
+    )
+
+    @Serializable
+    data class GenericClashHolder(
+        val text: GenFirst<String>,
+        val number: GenFirst<Int>,
+        val other: GenSecond<String>,
+    )
+
     class V1 {
         @Serializable
         @SerialName("Event")
@@ -205,37 +264,157 @@ class SerialNameCollisionTest {
 
     fun clashingHolders(): List<Arguments> =
         listOf(
-            Arguments.of("enums with different entries", EnumHolder.serializer(), "Palette"),
-            Arguments.of("enum, then class", EnumThenClassHolder.serializer(), "Mixed"),
-            Arguments.of("class, then enum", ClassThenEnumHolder.serializer(), "Mixed"),
-            Arguments.of("classes with different property names", RenamedHolder.serializer(), "Renamed"),
-            Arguments.of("classes in lists", ListHolder.serializer(), "Renamed"),
-            Arguments.of("classes in maps", MapHolder.serializer(), "Renamed"),
-            Arguments.of("sealed types with different subtypes", ResultHolder.serializer(), "Result"),
-            Arguments.of("sealed types with equal descriptors", EventHolder.serializer(), "Event"),
-            Arguments.of("value classes wrapping clashing classes", WrapperHolder.serializer(), "Renamed"),
+            Arguments.of("classes with different property names", Holder.serializer(), listOf("Shared", "Shared_2")),
+            Arguments.of("enums with different entries", EnumHolder.serializer(), listOf("Palette", "Palette_2")),
+            Arguments.of("enum, then class", EnumThenClassHolder.serializer(), listOf("Mixed", "Mixed_2")),
+            Arguments.of("class, then enum", ClassThenEnumHolder.serializer(), listOf("Mixed", "Mixed_2")),
+            Arguments.of("classes as properties", RenamedHolder.serializer(), listOf("Renamed", "Renamed_2")),
+            Arguments.of("classes in lists", ListHolder.serializer(), listOf("Renamed", "Renamed_2")),
+            Arguments.of("classes in maps", MapHolder.serializer(), listOf("Renamed", "Renamed_2")),
+            Arguments.of(
+                "sealed types with different subtypes",
+                ResultHolder.serializer(),
+                listOf("Result", "Result_2", "ok", "err"),
+            ),
+            Arguments.of(
+                "sealed types with equal names",
+                EventHolder.serializer(),
+                listOf("Event", "Event_2", "created", "deleted"),
+            ),
+            Arguments.of(
+                "value classes wrapping clashing classes",
+                WrapperHolder.serializer(),
+                listOf("Renamed", "Renamed_2"),
+            ),
         )
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("clashingHolders")
-    fun `should fail when distinct types share a serial name`(
+    fun `should generate a definition for each type sharing a serial name`(
         @Suppress("UNUSED_PARAMETER") title: String,
         holder: KSerializer<*>,
-        serialName: String,
+        expectedDefinitions: List<String>,
     ) {
-        val error =
-            shouldThrow<IllegalStateException> {
-                SerializationClassJsonSchemaGenerator.Default.generateSchema(holder.descriptor)
-            }
+        val schema = SerializationClassJsonSchemaGenerator.Default.generateSchema(holder.descriptor)
 
-        error.message shouldContain "serial name '$serialName'"
+        val definitions = Json.parseToJsonElement(schema.encodeToString()).jsonObject.getValue($$"$defs").jsonObject
+        definitions.keys shouldContainExactlyInAnyOrder expectedDefinitions
     }
 
     @Test
-    fun `should fail when distinct types share a serial name with different shapes`() {
-        val error = shouldThrow<IllegalStateException> { jsonSchemaOf<Holder>() }
+    fun `should qualify subtypes of different sealed types sharing a serial name`() {
+        // Act
+        val schema = jsonSchemaOf<SubtypeClashHolder>()
+        val schemaString =
+            SerializationClassJsonSchemaGenerator.Default.generateSchemaString(
+                serializer<SubtypeClashHolder>().descriptor,
+            )
 
-        error.message shouldContain "Shared"
+        // Assert
+        val expected =
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "me.kpavlov.kt.schema.generator.json.serialization.SerialNameCollisionTest.SubtypeClashHolder",
+              "type": "object",
+              "properties": {
+                "shape": { "$ref": "#/$defs/me.kpavlov.kt.schema.generator.json.serialization.SerialNameCollisionTest.Shape" },
+                "event": { "$ref": "#/$defs/me.kpavlov.kt.schema.generator.json.serialization.SerialNameCollisionTest.Event" }
+              },
+              "required": ["shape", "event"],
+              "additionalProperties": false,
+              "$defs": {
+                "me.kpavlov.kt.schema.generator.json.serialization.SerialNameCollisionTest.Shape": {
+                  "oneOf": [ { "$ref": "#/$defs/Shape.item" } ]
+                },
+                "Shape.item": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "item" },
+                    "radius": { "type": "number" }
+                  },
+                  "required": ["type", "radius"],
+                  "additionalProperties": false
+                },
+                "me.kpavlov.kt.schema.generator.json.serialization.SerialNameCollisionTest.Event": {
+                  "oneOf": [ { "$ref": "#/$defs/Event.item" } ]
+                },
+                "Event.item": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "item" },
+                    "name": { "type": "string" },
+                    "count": { "type": "integer" }
+                  },
+                  "required": ["type", "name", "count"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
+        schema.encodeToString() shouldEqualJson expected
+        schemaString shouldEqualJson expected
+    }
+
+    @Test
+    fun `should not leak internal disambiguators into the schema`() {
+        val schema = jsonSchemaOf<SubtypeClashHolder>().encodeToString()
+
+        schema shouldNotContain "#1"
+        schema shouldNotContain "#2"
+    }
+
+    @Test
+    fun `should keep a custom definition naming strategy`() {
+        // Arrange
+        val strategy =
+            DefinitionNamingStrategy { type ->
+                listOf("def_${type.explicitName ?: type.id.value.substringAfterLast('.')}")
+            }
+        val generator =
+            SerializationClassJsonSchemaGenerator(
+                jsonSchemaConfig = JsonSchemaConfig.Default.withDefinitionNamingStrategy(strategy),
+            )
+
+        // Act
+        val schema = generator.generateSchema(serializer<SubtypeClashHolder>().descriptor).encodeToString()
+
+        // Assert
+        val definitions = Json.parseToJsonElement(schema).jsonObject.getValue($$"$defs").jsonObject
+        definitions.keys shouldContainExactlyInAnyOrder listOf("def_Shape", "def_Event", "def_item", "def_item_2")
+    }
+
+    @Test
+    fun `should not shorten names for the built-in short strategy`() {
+        val generator = SerializationClassJsonSchemaGenerator(jsonSchemaConfig = JsonSchemaConfig.Lenient)
+
+        val schema = generator.generateSchema(serializer<SubtypeClashHolder>().descriptor).encodeToString()
+
+        val definitions = Json.parseToJsonElement(schema).jsonObject.getValue($$"$defs").jsonObject
+        definitions.keys shouldContainExactlyInAnyOrder
+            listOf(
+                "me.kpavlov.kt.schema.generator.json.serialization.SerialNameCollisionTest.Shape",
+                "me.kpavlov.kt.schema.generator.json.serialization.SerialNameCollisionTest.Event",
+                "Shape.item",
+                "Event.item",
+            )
+    }
+
+    @Test
+    fun `should keep generic applications apart when distinct classes share a serial name`() {
+        val schema = jsonSchemaOf<GenericClashHolder>().encodeToString()
+
+        val definitions = Json.parseToJsonElement(schema).jsonObject.getValue($$"$defs").jsonObject
+        definitions.keys shouldContainExactlyInAnyOrder listOf("Gen_of_String", "Gen_of_Int", "Gen")
+    }
+
+    @Test
+    fun `should generate the same schema regardless of property order`() {
+        val schema = jsonSchemaOf<ReversedSubtypeClashHolder>().encodeToString()
+
+        schema shouldContain "\"Shape.item\""
+        schema shouldContain "\"Event.item\""
     }
 
     @Test

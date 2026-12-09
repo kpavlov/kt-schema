@@ -302,7 +302,7 @@ internal class KspIntrospectionContext : BaseIntrospectionContext<KSType>() {
             val subtypes =
                 sealedSubclasses.map {
                     me.kpavlov.kt.schema.generator.core.ir
-                        .SubtypeRef(it.typeId())
+                        .SubtypeRef(id = it.typeId(), discriminatorValue = extractNameOverride(it))
                 }
 
             val discriminatorMapping =

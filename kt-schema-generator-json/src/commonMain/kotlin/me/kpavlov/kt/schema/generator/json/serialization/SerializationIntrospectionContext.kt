@@ -48,10 +48,20 @@ internal class SerializationIntrospectionContext(
     private val json: Json,
     private val config: SerializationClassSchemaIntrospector.Config,
 ) : BaseIntrospectionContext<SerialDescriptor>() {
-    private val typeShapes = mutableMapOf<TypeId, Pair<SerialKind, List<String>>>()
+    /**
+     * The identity of every type met, by descriptor instance, see [identityId]. Non-generic descriptors are
+     * singletons, so a class met as a subtype and as a property has one identity.
+     */
+    private val identities = mutableMapOf<DescriptorKey, TypeId>()
+
+    /** The identities of the distinct types met, by serial name. */
+    private val identitiesBySerialName = mutableMapOf<String, MutableSet<TypeId>>()
+
+    /** The subtypes of the polymorphic descriptors met, by descriptor instance: open ones cost a module walk. */
+    private val subtypesCache = mutableMapOf<DescriptorKey, List<SerialDescriptor>>()
 
     /** Tells apart the applications of generic classes, see [GenericApplications]. */
-    val genericApplications = GenericApplications()
+    val genericApplications = GenericApplications { identities[DescriptorKey(it.nonNullOriginal)] }
 
     /** Refs by descriptor instance: [SerialDescriptor.equals] ignores element names and sealed subtypes. */
     private val refCache = mutableMapOf<DescriptorKey, TypeRef>()
@@ -170,8 +180,7 @@ internal class SerializationIntrospectionContext(
         descriptor: SerialDescriptor,
         nullable: Boolean,
     ): TypeRef {
-        val id = descriptorId(descriptor)
-        failOnSerialNameClash(id, descriptor)
+        val id = identityId(descriptor)
 
         val ref =
             namedRef(descriptor, id, nullable) {
@@ -208,7 +217,7 @@ internal class SerializationIntrospectionContext(
         val innerRef =
             flattenValueClass(
                 key = descriptor.nonNullOriginal,
-                id = genericApplications.idOf(descriptor),
+                id = genericApplications.idOf(descriptor, TypeId(descriptor.unwrapSerialName())),
                 nullable = nullable,
                 wrappedNullable = wrappedDescriptor.isNullable,
                 description = extractDescription(descriptor),
@@ -225,21 +234,50 @@ internal class SerializationIntrospectionContext(
         return if (constraints.isEmpty()) this else withConstraints(constraints)
     }
 
-    // ponytail: structurally identical distinct classes still merge; descriptors carry no FQN.
-    // Only element names (subtype serial names for polymorphic types) are compared: element descriptors
-    // differ between generic applications.
-    private fun failOnSerialNameClash(
-        id: TypeId,
+    /**
+     * Returns the id that identifies the type of [descriptor]: its serial name, kind and element names (subtype
+     * serial names for polymorphic types), scoped by the polymorphic type [scope] if it was met as a subtype of it.
+     * Distinct types with one serial name, such as the subtypes `item` of two sealed types, get distinct ids.
+     *
+     * Only element names are compared, as element descriptors differ between generic applications, which
+     * [GenericApplications] tells apart. So structurally identical distinct classes still merge: descriptors carry
+     * no FQN.
+     *
+     * The id is made of the identifying parts only, so it does not depend on the order types are met in. It is
+     * internal, see [INTERNAL_ID_SEPARATOR]: [uniqueIds] gives the types alone under their serial name their serial
+     * name back.
+     */
+    private fun identityId(
         descriptor: SerialDescriptor,
-        shape: List<String> = descriptor.elementNamesList(),
-    ) {
-        val (knownKind, knownShape) = typeShapes.getOrPut(id) { descriptor.kind to shape }
-        check(knownKind == descriptor.kind && knownShape == shape) {
-            "Distinct types share serial name '${id.value}' with different shapes: $knownShape vs $shape"
+        scope: TypeId? = null,
+    ): TypeId =
+        identities.getOrPut(DescriptorKey(descriptor.nonNullOriginal)) {
+            val name = descriptor.unwrapSerialName()
+            val parts = listOf(name, scope?.value.orEmpty(), descriptor.kind.toString()) + shapeOf(descriptor)
+            TypeId(parts.joinToString(INTERNAL_ID_SEPARATOR.toString())).also {
+                identitiesBySerialName.getOrPut(name) { mutableSetOf() } += it
+            }
         }
-    }
 
-    private fun SerialDescriptor.elementNamesList(): List<String> = List(elementsCount, ::getElementName)
+    /** Returns the renaming of the types alone under their serial name to it, which makes its id readable. */
+    fun uniqueIds(): Map<TypeId, TypeId> =
+        identitiesBySerialName
+            .filterValues { it.size == 1 }
+            .entries
+            .associate { (name, ids) -> ids.single() to TypeId(name) }
+
+    private fun shapeOf(descriptor: SerialDescriptor): List<String> =
+        if (descriptor.kind is PolymorphicKind) {
+            polymorphicSubtypes(descriptor).map { it.serialName }.sorted()
+        } else {
+            List(descriptor.elementsCount, descriptor::getElementName)
+        }
+
+    /** Subtypes of a polymorphic [descriptor], excluding the ones annotated with [SerialSchemaIgnore]. */
+    private fun polymorphicSubtypes(descriptor: SerialDescriptor): List<SerialDescriptor> =
+        subtypesCache.getOrPut(DescriptorKey(descriptor.nonNullOriginal)) {
+            extractPolymorphicSubtypes(descriptor).filter { subtype -> !subtype.isSchemaIgnored() }
+        }
 
     /**
      * Handles object/class types by creating an [ObjectNode] with properties. Each application of a generic class
@@ -249,13 +287,12 @@ internal class SerializationIntrospectionContext(
         descriptor: SerialDescriptor,
         nullable: Boolean,
     ): TypeRef {
-        failOnSerialNameClash(descriptorId(descriptor), descriptor)
         // Each application of a polymorphically recursive class is a new type, so the nesting is cut off.
         val name = descriptor.unwrapSerialName()
         if (exceedsApplicationNesting { it.unwrapSerialName() == name }) {
             return TypeRef.Inline(AnyNode(), nullable)
         }
-        val id = genericApplications.idOf(descriptor)
+        val id = genericApplications.idOf(descriptor, identityId(descriptor))
 
         withCycleDetection(descriptor, id) {
             val properties = mutableListOf<Property>()
@@ -331,19 +368,17 @@ internal class SerializationIntrospectionContext(
         descriptor: SerialDescriptor,
         nullable: Boolean,
     ): TypeRef {
-        val id = descriptorId(descriptor)
+        val id = identityId(descriptor)
 
         // Extract subtypes from the nested structure, excluding @SerialSchemaIgnore-annotated ones
-        val subtypeDescriptors =
-            extractPolymorphicSubtypes(descriptor)
-                .filter { subtype -> !subtype.isSchemaIgnored() }
-        failOnSerialNameClash(id, descriptor, subtypeDescriptors.map { it.serialName }.sorted())
+        val subtypeDescriptors = polymorphicSubtypes(descriptor)
 
         withCycleDetection(descriptor, id) {
+            // The wire value is the serial name, whatever the definition ends up being called.
             val subtypes =
                 subtypeDescriptors
                     .sortedBy { it.serialName }
-                    .map { SubtypeRef(TypeId(it.serialName)) }
+                    .map { SubtypeRef(id = identityId(it, scope = id), discriminatorValue = it.serialName) }
 
             // Get discriminator configuration from Json or JsonClassDiscriminator annotation
             val discriminatorName = descriptor.polymorphicDiscriminatorName()

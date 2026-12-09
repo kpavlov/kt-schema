@@ -507,12 +507,18 @@ public abstract interface class me/kpavlov/kt/schema/generator/core/ir/SchemaInt
 
 public final class me/kpavlov/kt/schema/generator/core/ir/SubtypeRef {
 	public synthetic fun <init> (Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-RCHVzKg ()Ljava/lang/String;
 	public final fun component2 ()Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;
-	public final fun copy-ZF1VCzI (Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;)Lme/kpavlov/kt/schema/generator/core/ir/SubtypeRef;
+	public final fun component3 ()Ljava/lang/String;
+	public final synthetic fun copy-ZF1VCzI (Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;)Lme/kpavlov/kt/schema/generator/core/ir/SubtypeRef;
 	public static synthetic fun copy-ZF1VCzI$default (Lme/kpavlov/kt/schema/generator/core/ir/SubtypeRef;Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;ILjava/lang/Object;)Lme/kpavlov/kt/schema/generator/core/ir/SubtypeRef;
+	public final fun copy-tiLf4_A (Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;Ljava/lang/String;)Lme/kpavlov/kt/schema/generator/core/ir/SubtypeRef;
+	public static synthetic fun copy-tiLf4_A$default (Lme/kpavlov/kt/schema/generator/core/ir/SubtypeRef;Ljava/lang/String;Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;Ljava/lang/String;ILjava/lang/Object;)Lme/kpavlov/kt/schema/generator/core/ir/SubtypeRef;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDiscriminatorValue ()Ljava/lang/String;
 	public final fun getId-RCHVzKg ()Ljava/lang/String;
 	public final fun getRef ()Lme/kpavlov/kt/schema/generator/core/ir/TypeRef$Ref;
 	public fun hashCode ()I

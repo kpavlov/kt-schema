@@ -1,6 +1,28 @@
 ## Unreleased
 
+### Added
+
+- **Pluggable `$defs` naming** (experimental). `config.withDefinitionNamingStrategy(...)` returns a
+  `JsonSchemaConfig` with a `DefinitionNamingStrategy` that proposes ordered candidate names per type, with the
+  built-ins `DefinitionNamingStrategy.Qualified` and `.Short` (the latter is what `shortDefinitionNames = true`
+  selects). A strategy never decides uniqueness: a name that another type claims moves on to the next candidate, and
+  names still taken are numbered (`name_2`, `name_3`, ...), so two types are never merged into one definition.
+  The API requires `@OptIn(ExperimentalSchemaGeneratorApi::class)`; the `JsonSchemaConfig` constructors are unchanged.
+  `SubtypeRef.discriminatorValue` carries the wire value of a subtype, so a strategy never changes it.
+
 ### Fixed
+
+- **Types sharing a `@SerialName` or `@JsonTypeName` now generate a schema instead of failing**
+  ([kotlinx-schema#382](https://github.com/Kotlin/kotlinx-schema/issues/382)). Subtypes of different sealed types
+  that share a name (`@SerialName("item")` in both `Shape` and `Event`) get the `$defs` keys `Shape.item` and
+  `Event.item`; other clashes are numbered (`Shared`, `Shared_2`). The discriminator `const` and OpenAPI
+  `discriminator.mapping` keys keep the annotation value (`item`). This applies to all front ends. Two subtypes of the
+  same sealed type that share a discriminator value still fail, as that hierarchy is ambiguous. For
+  kotlinx.serialization, the names do not depend on the order the types are met in, and no internal id leaks into a
+  `$defs` key or `$ref`.
+
+- **`$ref`s to `$defs` keys with `/`, `~`, spaces or `#` resolve.** The key is now written as a JSON Pointer in a URI
+  fragment (`wire/child` becomes `#/$defs/wire~1child`). Other names are unchanged.
 
 - **Nullable enum parameters in function-calling schemas accept `null`.** They were emitted as
   `{"type": ["string", "null"], "enum": ["A", "B"]}`, where `enum` rejected `null`. The `enum` now lists it:

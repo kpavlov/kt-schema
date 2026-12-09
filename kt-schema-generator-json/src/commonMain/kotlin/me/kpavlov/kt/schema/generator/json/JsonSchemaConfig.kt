@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalSchemaGeneratorApi::class)
+
 package me.kpavlov.kt.schema.generator.json
+
+import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
 
 /**
  * Configuration for JSON Schema transformers.
@@ -28,7 +32,7 @@ package me.kpavlov.kt.schema.generator.json
  * @see [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12/json-schema-core.html)
  * @author Konstantin Pavlov
  */
-public open class JsonSchemaConfig(
+public open class JsonSchemaConfig @Suppress("LongParameterList") constructor(
     /**
      * Whether to derive required fields from each property's optionality and default value.
      *
@@ -134,6 +138,9 @@ public open class JsonSchemaConfig(
      * grow one package segment at a time until unique, ending with the full qualified name.
      * Schemas generated from kotlinx.serialization descriptors are never shortened.
      *
+     * Equivalent to setting [definitionNamingStrategy] to [DefinitionNamingStrategy.Short], which takes
+     * precedence when set.
+     *
      * Default: `false`
      */
     public val shortDefinitionNames: Boolean = false,
@@ -157,6 +164,20 @@ public open class JsonSchemaConfig(
         allowAdditionalProperties = false,
         shortDefinitionNames = false,
     )
+
+    /**
+     * The strategy that names `$defs` entries, `$ref` targets and the root `$id`, or `null` to use
+     * [DefinitionNamingStrategy.Short] if [shortDefinitionNames] is set, else
+     * [DefinitionNamingStrategy.Qualified].
+     *
+     * Names are unique whatever the strategy returns. Schemas generated from kotlinx.serialization
+     * descriptors drop [DefinitionNamingStrategy.Short] but keep any other strategy.
+     *
+     * Set it with [withDefinitionNamingStrategy].
+     */
+    @ExperimentalSchemaGeneratorApi
+    public var definitionNamingStrategy: DefinitionNamingStrategy? = null
+        internal set
 
     init {
         // Validate flag combinations
@@ -275,7 +296,8 @@ public open class JsonSchemaConfig(
             "includePolymorphicDiscriminator=$includePolymorphicDiscriminator, " +
             "includeOpenAPIPolymorphicDiscriminator=$includeOpenAPIPolymorphicDiscriminator, " +
             "allowAdditionalProperties=$allowAdditionalProperties, " +
-            "shortDefinitionNames=$shortDefinitionNames" +
+            "shortDefinitionNames=$shortDefinitionNames, " +
+            "definitionNamingStrategy=$definitionNamingStrategy" +
             ")"
 
     override fun equals(other: Any?): Boolean {
@@ -290,6 +312,7 @@ public open class JsonSchemaConfig(
         if (includeOpenAPIPolymorphicDiscriminator != other.includeOpenAPIPolymorphicDiscriminator) return false
         if (allowAdditionalProperties != other.allowAdditionalProperties) return false
         if (shortDefinitionNames != other.shortDefinitionNames) return false
+        if (definitionNamingStrategy != other.definitionNamingStrategy) return false
 
         return true
     }
@@ -303,22 +326,64 @@ public open class JsonSchemaConfig(
         result = 31 * result + includeOpenAPIPolymorphicDiscriminator.hashCode()
         result = 31 * result + allowAdditionalProperties.hashCode()
         result = 31 * result + shortDefinitionNames.hashCode()
+        result = 31 * result + definitionNamingStrategy.hashCode()
         return result
     }
 }
 
-internal fun JsonSchemaConfig.withoutShortDefinitionNames(): JsonSchemaConfig =
-    if (!shortDefinitionNames) {
+/**
+ * Returns a copy of this config that names definitions with [strategy], or the one selected by
+ * [JsonSchemaConfig.shortDefinitionNames] if [strategy] is `null`.
+ *
+ * A [FunctionCallingSchemaConfig] stays one, keeping its `strictMode`.
+ */
+@ExperimentalSchemaGeneratorApi
+public fun JsonSchemaConfig.withDefinitionNamingStrategy(strategy: DefinitionNamingStrategy?): JsonSchemaConfig =
+    copyNaming(shortDefinitionNames, strategy)
+
+/** Returns [JsonSchemaConfig.definitionNamingStrategy], or the one [JsonSchemaConfig.shortDefinitionNames] selects. */
+internal fun JsonSchemaConfig.effectiveDefinitionNamingStrategy(): DefinitionNamingStrategy =
+    definitionNamingStrategy
+        ?: if (shortDefinitionNames) DefinitionNamingStrategy.Short else DefinitionNamingStrategy.Qualified
+
+/** Returns this config without the built-in short naming; a custom strategy is kept. */
+internal fun JsonSchemaConfig.withoutShortDefinitionNames(): JsonSchemaConfig {
+    val strategy = definitionNamingStrategy
+    val customStrategy = strategy != null && strategy !== DefinitionNamingStrategy.Short
+    return if (customStrategy || (!shortDefinitionNames && strategy == null)) {
         this
     } else {
-        JsonSchemaConfig(
-            respectDefaultPresence = respectDefaultPresence,
-            requireNullableFields = requireNullableFields,
-            useUnionTypes = useUnionTypes,
-            useNullableField = useNullableField,
-            includePolymorphicDiscriminator = includePolymorphicDiscriminator,
-            includeOpenAPIPolymorphicDiscriminator = includeOpenAPIPolymorphicDiscriminator,
-            allowAdditionalProperties = allowAdditionalProperties,
-            shortDefinitionNames = false,
-        )
+        copyNaming(shortDefinitionNames = false, strategy = null)
     }
+}
+
+private fun JsonSchemaConfig.copyNaming(
+    shortDefinitionNames: Boolean,
+    strategy: DefinitionNamingStrategy?,
+): JsonSchemaConfig {
+    val copy =
+        if (this is FunctionCallingSchemaConfig) {
+            FunctionCallingSchemaConfig(
+                respectDefaultPresence = respectDefaultPresence,
+                requireNullableFields = requireNullableFields,
+                useUnionTypes = useUnionTypes,
+                useNullableField = useNullableField,
+                includePolymorphicDiscriminator = includePolymorphicDiscriminator,
+                strictMode = strictMode,
+                allowAdditionalProperties = allowAdditionalProperties,
+            )
+        } else {
+            JsonSchemaConfig(
+                respectDefaultPresence = respectDefaultPresence,
+                requireNullableFields = requireNullableFields,
+                useUnionTypes = useUnionTypes,
+                useNullableField = useNullableField,
+                includePolymorphicDiscriminator = includePolymorphicDiscriminator,
+                includeOpenAPIPolymorphicDiscriminator = includeOpenAPIPolymorphicDiscriminator,
+                allowAdditionalProperties = allowAdditionalProperties,
+                shortDefinitionNames = shortDefinitionNames,
+            )
+        }
+    copy.definitionNamingStrategy = strategy
+    return copy
+}

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSchemaGeneratorApi::class)
+
 package me.kpavlov.kt.schema.generator.json
 
 import io.kotest.assertions.assertSoftly
@@ -7,6 +9,8 @@ import io.kotest.matchers.equals.shouldBeEqual
 import io.kotest.matchers.equals.shouldNotBeEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
 import me.kpavlov.kt.schema.generator.core.ir.ListNode
 import me.kpavlov.kt.schema.generator.core.ir.MapNode
 import me.kpavlov.kt.schema.generator.core.ir.ObjectNode
@@ -125,7 +129,8 @@ class JsonSchemaConfigTest {
             "includePolymorphicDiscriminator=${config.includePolymorphicDiscriminator}, " +
             "includeOpenAPIPolymorphicDiscriminator=${config.includeOpenAPIPolymorphicDiscriminator}, " +
             "allowAdditionalProperties=${config.allowAdditionalProperties}, " +
-            "shortDefinitionNames=${config.shortDefinitionNames}" +
+            "shortDefinitionNames=${config.shortDefinitionNames}, " +
+            "definitionNamingStrategy=${config.definitionNamingStrategy}" +
             ")"
     }
 
@@ -147,6 +152,72 @@ class JsonSchemaConfigTest {
         full shouldBe JsonSchemaConfig.Default
         full shouldNotBeEqual short
         full.hashCode() shouldNotBe short.hashCode()
+    }
+
+    @Test
+    fun `definitionNamingStrategy should take part in equals, hashCode and toString`() {
+        val strategy = DefinitionNamingStrategy { listOf("Name") }
+        val withStrategy = JsonSchemaConfig.Default.withDefinitionNamingStrategy(strategy)
+        val sameStrategy = JsonSchemaConfig.Default.withDefinitionNamingStrategy(strategy)
+        val otherStrategy =
+            JsonSchemaConfig.Default.withDefinitionNamingStrategy(DefinitionNamingStrategy { listOf("Other") })
+
+        withStrategy shouldBe sameStrategy
+        withStrategy.hashCode() shouldBe sameStrategy.hashCode()
+        withStrategy shouldNotBeEqual JsonSchemaConfig.Default
+        withStrategy shouldNotBeEqual otherStrategy
+        withStrategy.toString() shouldContain "definitionNamingStrategy=$strategy"
+    }
+
+    @Test
+    fun `withoutShortDefinitionNames should drop built-in short naming only`() {
+        val custom = DefinitionNamingStrategy { listOf("Name") }
+
+        val lenient = JsonSchemaConfig.Lenient.withoutShortDefinitionNames()
+        val explicitShort =
+            JsonSchemaConfig.Default
+                .withDefinitionNamingStrategy(DefinitionNamingStrategy.Short)
+                .withoutShortDefinitionNames()
+        val kept = JsonSchemaConfig.Default.withDefinitionNamingStrategy(custom).withoutShortDefinitionNames()
+
+        lenient.effectiveDefinitionNamingStrategy() shouldBe DefinitionNamingStrategy.Qualified
+        explicitShort.effectiveDefinitionNamingStrategy() shouldBe DefinitionNamingStrategy.Qualified
+        kept.effectiveDefinitionNamingStrategy() shouldBe custom
+    }
+
+    @Test
+    fun `should allow a callable reference to the constructor`() {
+        val factory: () -> JsonSchemaConfig = ::JsonSchemaConfig
+        val reference = ::JsonSchemaConfig
+
+        factory() shouldBe JsonSchemaConfig.Default
+        reference.name shouldBe "<init>"
+    }
+
+    @Test
+    fun `withDefinitionNamingStrategy should copy every other field`() {
+        val strategy = DefinitionNamingStrategy { listOf("Name") }
+        val source =
+            JsonSchemaConfig(
+                respectDefaultPresence = false,
+                requireNullableFields = true,
+                useUnionTypes = false,
+                useNullableField = true,
+                includePolymorphicDiscriminator = true,
+                includeOpenAPIPolymorphicDiscriminator = true,
+                allowAdditionalProperties = true,
+                shortDefinitionNames = true,
+            )
+
+        val copy = source.withDefinitionNamingStrategy(strategy)
+
+        copy.definitionNamingStrategy shouldBe strategy
+        copy.withDefinitionNamingStrategy(null) shouldBe source
+    }
+
+    @Test
+    fun `should have no definitionNamingStrategy by default`() {
+        JsonSchemaConfig.Default.definitionNamingStrategy shouldBe null
     }
 
     @Test

@@ -1,8 +1,6 @@
 package me.kpavlov.kt.schema.generator.json
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldStartWith
 import me.kpavlov.kt.schema.generator.core.ir.ObjectNode
 import me.kpavlov.kt.schema.generator.core.ir.TypeGraph
 import me.kpavlov.kt.schema.generator.core.ir.TypeId
@@ -11,6 +9,7 @@ import me.kpavlov.kt.schema.generator.core.ir.TypeRef
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -22,7 +21,13 @@ class JsonTypeNamesTest {
         return TypeGraph(root = TypeRef.Ref(nodes.keys.first()), nodes = nodes)
     }
 
-    fun cases(): List<Arguments> = plainCases() + genericNameCases() + genericCollisionCases()
+    fun cases(): List<Arguments> =
+        buildList {
+            addAll(this@JsonTypeNamesTest.plainCases())
+            addAll(this@JsonTypeNamesTest.genericNameCases())
+            addAll(this@JsonTypeNamesTest.genericCollisionCases())
+            addAll(this@JsonTypeNamesTest.duplicateNameCases())
+        }
 
     private fun plainCases(): List<Arguments> =
         listOf(
@@ -160,6 +165,40 @@ class JsonTypeNamesTest {
             ),
         )
 
+    private fun duplicateNameCases(): List<Arguments> =
+        listOf(
+            Arguments.of(
+                "duplicate overrides get a numeric suffix by id order",
+                false,
+                listOf("a.TextValue" to "Shared", "a.CountValue" to "Shared"),
+                mapOf("a.CountValue" to "Shared", "a.TextValue" to "Shared_2"),
+            ),
+            Arguments.of(
+                "duplicate overrides get a numeric suffix with short names",
+                true,
+                listOf("a.TextValue" to "Shared", "a.CountValue" to "Shared"),
+                mapOf("a.CountValue" to "Shared", "a.TextValue" to "Shared_2"),
+            ),
+            Arguments.of(
+                "one explicit name on two applications of a generic class",
+                true,
+                listOf("a.Box<kotlin.String>" to "Shared", "a.Box<kotlin.Int>" to "Shared"),
+                mapOf("a.Box<kotlin.Int>" to "Shared", "a.Box<kotlin.String>" to "Shared_2"),
+            ),
+            Arguments.of(
+                "override equal to another node's full id",
+                false,
+                listOf("com.example.X" to "com.example.X", "com.example.W" to "com.example.X"),
+                mapOf("com.example.W" to "com.example.X", "com.example.X" to "com.example.X_2"),
+            ),
+            Arguments.of(
+                "suffix skips a name that is taken",
+                false,
+                listOf("a.A" to "Shared", "a.B" to "Shared", "a.C" to "Shared_2"),
+                mapOf("a.A" to "Shared", "a.B" to "Shared_3", "a.C" to "Shared_2"),
+            ),
+        )
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("cases")
     fun `should resolve names independently of insertion order`(
@@ -177,47 +216,24 @@ class JsonTypeNamesTest {
         reversed.mapKeys { it.key.value } shouldBe expected
     }
 
-    fun clashes(): List<Arguments> =
-        listOf(
-            Arguments.of(
-                "duplicate overrides",
-                false,
-                listOf("a.TextValue" to "Shared", "a.CountValue" to "Shared"),
-                "Type name 'Shared' is used by multiple declarations: a.CountValue, a.TextValue.",
-            ),
-            Arguments.of(
-                "duplicate overrides with short names",
-                true,
-                listOf("a.TextValue" to "Shared", "a.CountValue" to "Shared"),
-                "Type name 'Shared' is used by multiple declarations: a.CountValue, a.TextValue.",
-            ),
-            Arguments.of(
-                "one explicit name on two applications of a generic class",
-                true,
-                listOf("a.Box<kotlin.String>" to "Shared", "a.Box<kotlin.Int>" to "Shared"),
-                "Type name 'Shared' is used by multiple declarations: a.Box<kotlin.Int>, a.Box<kotlin.String>.",
-            ),
-            Arguments.of(
-                "override equal to another node's full id",
-                false,
-                listOf("com.example.X" to "com.example.X", "com.example.W" to "com.example.X"),
-                "Type name 'com.example.X' is used by multiple declarations: com.example.W, com.example.X.",
-            ),
-        )
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("clashes")
-    fun `should fail with the same message regardless of insertion order`(
-        @Suppress("UNUSED_PARAMETER") title: String,
-        shortNames: Boolean,
-        entries: List<Pair<String, String>>,
-        expectedMessage: String,
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "com.acme.Payload|#/\$defs/com.acme.Payload",
+            "com.acme.Outer\$Inner|#/\$defs/com.acme.Outer\$Inner",
+            "pkg.Box_of_nullable_Int_and_String|#/\$defs/pkg.Box_of_nullable_Int_and_String",
+            "wire/child|#/\$defs/wire~1child",
+            "a~b|#/\$defs/a~0b",
+            "has space|#/\$defs/has%20space",
+            "Shared#1|#/\$defs/Shared%231",
+            "100%|#/\$defs/100%25",
+        ],
+    )
+    fun `should encode a definition name as a JSON pointer in a URI fragment`(
+        name: String,
+        expected: String,
     ) {
-        val forward = shouldThrow<IllegalStateException> { graphOf(*entries.toTypedArray()).jsonTypeNames(shortNames) }
-        val reversed =
-            shouldThrow<IllegalStateException> { graphOf(*entries.reversed().toTypedArray()).jsonTypeNames(shortNames) }
-
-        forward.message shouldStartWith expectedMessage
-        reversed.message shouldBe forward.message
+        defRef(name) shouldBe expected
     }
 }

@@ -16,7 +16,8 @@ public data class TypeGraph(
  * The value is the declaration's fully qualified name in the reflection, KSP and APT front ends, and
  * the serial name in the kotlinx.serialization front end. A generic class applied to type arguments
  * appends them, as built by [appliedTypeId]: `pkg.Box<kotlin.String>`. It is never a name override such
- * as `@JsonTypeName`; see [NamedTypeNode.name] for that.
+ * as `@JsonTypeName`; see [NamedTypeNode.name] for that. The serialization front end tells distinct types that
+ * share a serial name apart by a numbered id (`name#2`), which is never emitted.
  */
 @JvmInline
 public value class TypeId(
@@ -122,10 +123,10 @@ public sealed interface TypeNode {
  *   classes, enums, and sealed/polymorphic hierarchies alike. The reflection, KSP, and APT front
  *   ends populate it with the `@JsonTypeName` override when present, otherwise with the [TypeId] value.
  *   The serialization front end uses the raw `@SerialName` value without an FQN fallback.
- * - `$ref`/`$id`/`$defs` emission for nodes reachable via [TypeId] is driven by [name] through
- *   [TypeGraph.jsonTypeNames]. An explicit name (one that differs from the [TypeId] value) is
- *   honored exactly; if two declarations resolve to the same name, schema generation fails. The
- *   discriminator `const` always equals the resolved `$defs` key.
+ * - An explicit name (one that differs from the [TypeId] value) is the wire name: it is the
+ *   discriminator `const` and never changes. The `$ref`/`$id`/`$defs` name of a node reachable via [TypeId]
+ *   is resolved separately by [TypeGraph.jsonTypeNames], which prefers the explicit name but
+ *   qualifies or numbers it if another declaration claims the same name.
  */
 public sealed interface NamedTypeNode : TypeNode {
     public val name: String
@@ -329,11 +330,27 @@ public fun Literal.toKotlinValue(): Any? =
         is Literal.MapOf -> entries.mapValues { it.value.toKotlinValue() }
     }
 
-/** Reference to a subtype in a polymorphic hierarchy. */
+/**
+ * Reference to a subtype in a polymorphic hierarchy.
+ *
+ * @property discriminatorValue the value that identifies the subtype on the wire, or `null` if the subtype has no
+ *   explicit one, in which case emitters use its schema definition name.
+ */
 public data class SubtypeRef(
     val id: TypeId,
     val ref: TypeRef.Ref = TypeRef.Ref(id),
-)
+    val discriminatorValue: String? = null,
+) {
+    // Binary compatibility with the pre-discriminatorValue JVM signatures; invisible to Kotlin source.
+    @Deprecated(BINARY_COMPAT, level = DeprecationLevel.HIDDEN)
+    public constructor(id: TypeId, ref: TypeRef.Ref = TypeRef.Ref(id)) : this(id, ref, null)
+
+    @Deprecated(BINARY_COMPAT, level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        id: TypeId = this.id,
+        ref: TypeRef.Ref = this.ref,
+    ): SubtypeRef = copy(id = id, ref = ref, discriminatorValue = discriminatorValue)
+}
 
 /**
  * Class discriminator information. If [mapping] is null, default implicit mapping is assumed

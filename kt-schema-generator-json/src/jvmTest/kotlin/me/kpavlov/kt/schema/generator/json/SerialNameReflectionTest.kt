@@ -1,11 +1,20 @@
+@file:OptIn(ExperimentalSchemaGeneratorApi::class)
+
 package me.kpavlov.kt.schema.generator.json
 
 import io.kotest.assertions.json.shouldEqualJson
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
 import kotlin.test.Test
 
 class SerialNameReflectionTest {
+    private val pkg = "me.kpavlov.kt.schema.generator.json.SerialNameReflectionTest"
 
     //region Test models
 
@@ -36,6 +45,31 @@ class SerialNameReflectionTest {
     data class TaskWithPriority(
         val title: String,
         val priority: PriorityWithRenamedEntries,
+    )
+
+    @Serializable
+    sealed interface Shape {
+        @Serializable
+        @SerialName("item")
+        data class Item(
+            val radius: Double,
+        ) : Shape
+    }
+
+    @Serializable
+    sealed interface Event {
+        @Serializable
+        @SerialName("item")
+        data class Item(
+            val name: String,
+            val count: Int,
+        ) : Event
+    }
+
+    @Serializable
+    data class SubtypeClashHolder(
+        val shape: Shape,
+        val event: Event,
     )
 
     //endregion
@@ -105,5 +139,179 @@ class SerialNameReflectionTest {
               }
             }
             """.trimIndent()
+    }
+
+    @Test
+    fun `subtypes of different sealed types sharing a @SerialName are qualified by their parent`() {
+        val schema = generator.generateSchemaString(SubtypeClashHolder::class)
+
+        schema shouldEqualJson
+            // language=JSON
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "$$pkg.SubtypeClashHolder",
+              "type": "object",
+              "properties": {
+                "shape": { "$ref": "#/$defs/$$pkg.Shape" },
+                "event": { "$ref": "#/$defs/$$pkg.Event" }
+              },
+              "required": ["shape", "event"],
+              "additionalProperties": false,
+              "$defs": {
+                "$$pkg.Shape": { "oneOf": [ { "$ref": "#/$defs/Shape.item" } ] },
+                "Shape.item": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "item" },
+                    "radius": { "type": "number" }
+                  },
+                  "required": ["type", "radius"],
+                  "additionalProperties": false
+                },
+                "$$pkg.Event": { "oneOf": [ { "$ref": "#/$defs/Event.item" } ] },
+                "Event.item": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "item" },
+                    "name": { "type": "string" },
+                    "count": { "type": "integer" }
+                  },
+                  "required": ["type", "name", "count"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
+    }
+
+    @Test
+    fun `OpenAPI discriminator mapping keys stay the wire values and point at the qualified refs`() {
+        val openApiGenerator =
+            ReflectionClassJsonSchemaGenerator(
+                json = Json { encodeDefaults = false },
+                config = JsonSchemaConfig.OpenAPI,
+            )
+
+        val schema = openApiGenerator.generateSchemaString(SubtypeClashHolder::class)
+
+        schema shouldEqualJson
+            // language=JSON
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "$$pkg.SubtypeClashHolder",
+              "type": "object",
+              "properties": {
+                "shape": { "$ref": "#/$defs/$$pkg.Shape" },
+                "event": { "$ref": "#/$defs/$$pkg.Event" }
+              },
+              "required": ["shape", "event"],
+              "additionalProperties": false,
+              "$defs": {
+                "$$pkg.Shape": {
+                  "oneOf": [ { "$ref": "#/$defs/Shape.item" } ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": { "item": "#/$defs/Shape.item" }
+                  }
+                },
+                "Shape.item": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "item" },
+                    "radius": { "type": "number" }
+                  },
+                  "required": ["type", "radius"],
+                  "additionalProperties": false
+                },
+                "$$pkg.Event": {
+                  "oneOf": [ { "$ref": "#/$defs/Event.item" } ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": { "item": "#/$defs/Event.item" }
+                  }
+                },
+                "Event.item": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "item" },
+                    "name": { "type": "string" },
+                    "count": { "type": "integer" }
+                  },
+                  "required": ["type", "name", "count"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
+    }
+
+    @Test
+    fun `a custom definition naming strategy renames definitions but not the wire values`() {
+        // Arrange
+        val strategy =
+            DefinitionNamingStrategy { type ->
+                type.parentNames.singleOrNull()?.let { listOf("Item_of_$it") } ?: type.defaultCandidates
+            }
+        val customGenerator =
+            ReflectionClassJsonSchemaGenerator(
+                json = Json { encodeDefaults = false },
+                config = JsonSchemaConfig.Default.withDefinitionNamingStrategy(strategy),
+            )
+
+        // Act
+        val schema = customGenerator.generateSchemaString(SubtypeClashHolder::class)
+
+        // Assert
+        val definitions = Json.parseToJsonElement(schema).jsonObject.getValue($$"$defs").jsonObject
+        definitions.keys shouldContainExactlyInAnyOrder
+            listOf("$pkg.Shape", "$pkg.Event", "Item_of_Shape", "Item_of_Event")
+        definitions
+            .getValue("Item_of_Shape")
+            .jsonObject
+            .getValue("properties")
+            .jsonObject
+            .getValue("type")
+            .jsonObject
+            .getValue("const")
+            .jsonPrimitive.content shouldBe "item"
+    }
+
+    @Serializable
+    sealed interface Animal {
+        @Serializable
+        @SerialName("wire.child")
+        data class Child(
+            val age: Int,
+        ) : Animal
+    }
+
+    @Serializable
+    data class AnimalHolder(
+        val animal: Animal,
+    )
+
+    @Test
+    fun `a custom definition naming strategy keeps the serial name of a unique subtype as its wire value`() {
+        // Arrange
+        val strategy = DefinitionNamingStrategy { listOf(it.id.value.substringAfterLast('.')) }
+        val customGenerator =
+            ReflectionClassJsonSchemaGenerator(
+                json = Json { encodeDefaults = false },
+                config = JsonSchemaConfig.Default.withDefinitionNamingStrategy(strategy),
+            )
+
+        // Act
+        val schema = customGenerator.generateSchemaString(AnimalHolder::class)
+
+        // Assert
+        val child =
+            Json.parseToJsonElement(schema).jsonObject
+                .getValue($$"$defs").jsonObject
+                .getValue("Child").jsonObject
+        child.getValue("properties").jsonObject
+            .getValue("type").jsonObject
+            .getValue("const").jsonPrimitive.content shouldBe "wire.child"
     }
 }

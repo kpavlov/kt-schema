@@ -359,9 +359,9 @@ class TypeGraphToJsonSchemaTransformerTest {
     }
 
     @Test
-    fun `colliding override names fail with all conflicting ids`() {
-        // ResultA.Success and ResultB.Success are both annotated e.g. @JsonTypeName("Success") —
-        // explicit names are honored exactly, so the clash is reported instead of silently renamed.
+    fun `colliding override names are qualified by their parent type and keep the wire value`() {
+        // ResultA.Success and ResultB.Success are both annotated e.g. @JsonTypeName("Success"):
+        // their definitions are told apart by parent, while the discriminator value stays "Success".
         val rootId = TypeId("com.example.ApiResponse")
         val resultAId = TypeId("com.example.ResultA")
         val resultBId = TypeId("com.example.ResultB")
@@ -387,13 +387,13 @@ class TypeGraphToJsonSchemaTransformerTest {
         val resultANode =
             PolymorphicNode(
                 name = "com.example.ResultA",
-                subtypes = listOf(SubtypeRef(successAId)),
+                subtypes = listOf(SubtypeRef(successAId, discriminatorValue = "Success")),
                 discriminator = Discriminator(name = "type"),
             )
         val resultBNode =
             PolymorphicNode(
                 name = "com.example.ResultB",
-                subtypes = listOf(SubtypeRef(successBId)),
+                subtypes = listOf(SubtypeRef(successBId, discriminatorValue = "Success")),
                 discriminator = Discriminator(name = "type"),
             )
         val rootNode =
@@ -419,12 +419,45 @@ class TypeGraphToJsonSchemaTransformerTest {
                     ),
             )
 
-        val error = shouldThrow<IllegalStateException> { transformer.transform(graph, "com.example.ApiResponse") }
+        val schema = transformer.transform(graph, "com.example.ApiResponse").encodeToString()
 
-        error.message shouldBe
-            "Type name 'Success' is used by multiple declarations: " +
-            "com.example.ResultA.Success, com.example.ResultB.Success. " +
-            "Give them distinct @JsonTypeName/@SerialName values."
+        schema shouldEqualJson
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "com.example.ApiResponse",
+              "type": "object",
+              "properties": {
+                "resultA": { "$ref": "#/$defs/com.example.ResultA" },
+                "resultB": { "$ref": "#/$defs/com.example.ResultB" }
+              },
+              "required": ["resultA", "resultB"],
+              "additionalProperties": false,
+              "$defs": {
+                "com.example.ResultA": { "oneOf": [ { "$ref": "#/$defs/ResultA.Success" } ] },
+                "ResultA.Success": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "Success" },
+                    "value": { "type": "string" }
+                  },
+                  "required": ["type", "value"],
+                  "additionalProperties": false
+                },
+                "com.example.ResultB": { "oneOf": [ { "$ref": "#/$defs/ResultB.Success" } ] },
+                "ResultB.Success": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "Success" },
+                    "code": { "type": "integer" }
+                  },
+                  "required": ["type", "code"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
     }
 
     @Test

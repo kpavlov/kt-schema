@@ -575,7 +575,10 @@ final class me.kpavlov.kt.schema.generator.core.ir/Property { // me.kpavlov.kt.s
 
 final class me.kpavlov.kt.schema.generator.core.ir/SubtypeRef { // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef|null[0]
     constructor <init>(me.kpavlov.kt.schema.generator.core.ir/TypeId, me.kpavlov.kt.schema.generator.core.ir/TypeRef.Ref = ...) // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.<init>|<init>(me.kpavlov.kt.schema.generator.core.ir.TypeId;me.kpavlov.kt.schema.generator.core.ir.TypeRef.Ref){}[0]
+    constructor <init>(me.kpavlov.kt.schema.generator.core.ir/TypeId, me.kpavlov.kt.schema.generator.core.ir/TypeRef.Ref = ..., kotlin/String? = ...) // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.<init>|<init>(me.kpavlov.kt.schema.generator.core.ir.TypeId;me.kpavlov.kt.schema.generator.core.ir.TypeRef.Ref;kotlin.String?){}[0]
 
+    final val discriminatorValue // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.discriminatorValue|{}discriminatorValue[0]
+        final fun <get-discriminatorValue>(): kotlin/String? // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.discriminatorValue.<get-discriminatorValue>|<get-discriminatorValue>(){}[0]
     final val id // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.id|{}id[0]
         final fun <get-id>(): me.kpavlov.kt.schema.generator.core.ir/TypeId // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.id.<get-id>|<get-id>(){}[0]
     final val ref // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.ref|{}ref[0]
@@ -583,7 +586,9 @@ final class me.kpavlov.kt.schema.generator.core.ir/SubtypeRef { // me.kpavlov.kt
 
     final fun component1(): me.kpavlov.kt.schema.generator.core.ir/TypeId // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.component1|component1(){}[0]
     final fun component2(): me.kpavlov.kt.schema.generator.core.ir/TypeRef.Ref // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.component3|component3(){}[0]
     final fun copy(me.kpavlov.kt.schema.generator.core.ir/TypeId = ..., me.kpavlov.kt.schema.generator.core.ir/TypeRef.Ref = ...): me.kpavlov.kt.schema.generator.core.ir/SubtypeRef // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.copy|copy(me.kpavlov.kt.schema.generator.core.ir.TypeId;me.kpavlov.kt.schema.generator.core.ir.TypeRef.Ref){}[0]
+    final fun copy(me.kpavlov.kt.schema.generator.core.ir/TypeId = ..., me.kpavlov.kt.schema.generator.core.ir/TypeRef.Ref = ..., kotlin/String? = ...): me.kpavlov.kt.schema.generator.core.ir/SubtypeRef // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.copy|copy(me.kpavlov.kt.schema.generator.core.ir.TypeId;me.kpavlov.kt.schema.generator.core.ir.TypeRef.Ref;kotlin.String?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // me.kpavlov.kt.schema.generator.core.ir/SubtypeRef.toString|toString(){}[0]

@@ -279,7 +279,7 @@ class JsonSchemaProcessorTest {
     }
 
     @Test
-    fun `should fail the build when two types share a JsonTypeName`(
+    fun `should number types that share a JsonTypeName`(
         @TempDir tempDir: Path,
     ) {
         // language=java
@@ -311,15 +311,38 @@ class JsonSchemaProcessorTest {
             }
             """.trimIndent()
 
-        val exception =
-            assertFailsWith<IllegalStateException> {
-                compile(listOf(jsonTypeName, source), tempDir)
-            }
+        val outputDir = compile(listOf(jsonTypeName, source), tempDir)
 
-        assertSoftly(exception) {
-            message shouldContain "Type name 'Shared' is used by multiple declarations"
-            message shouldContain "com.example.Holder.CountValue, com.example.Holder.TextValue"
-        }
+        // language=json
+        val expectedSchema =
+            $$"""
+            {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "com.example.Holder",
+                "type": "object",
+                "properties": {
+                    "textValue": { "$ref": "#/$defs/Shared_2" },
+                    "countValue": { "$ref": "#/$defs/Shared" }
+                },
+                "additionalProperties": false,
+                "required": ["textValue", "countValue"],
+                "$defs": {
+                    "Shared_2": {
+                        "type": "object",
+                        "properties": { "text": { "type": "string" } },
+                        "additionalProperties": false,
+                        "required": ["text"]
+                    },
+                    "Shared": {
+                        "type": "object",
+                        "properties": { "count": { "type": "integer" } },
+                        "additionalProperties": false,
+                        "required": ["count"]
+                    }
+                }
+            }
+            """.trimIndent()
+        outputDir.readSchema("com.example.Holder") shouldEqualJson expectedSchema
     }
 
     @Test
