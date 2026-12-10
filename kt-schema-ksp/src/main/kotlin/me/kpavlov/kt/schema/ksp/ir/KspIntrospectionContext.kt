@@ -304,7 +304,7 @@ internal class KspIntrospectionContext : BaseIntrospectionContext<KSType>() {
 
             val subtypes =
                 sealedSubclasses.map {
-                    SubtypeRef(it.typeId())
+                    SubtypeRef(id = it.typeId(), discriminatorValue = extractNameOverride(it))
                 }
 
             val discriminatorMapping =

@@ -3,7 +3,6 @@
 package me.kpavlov.kt.schema.generator.json
 
 import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
-import kotlin.jvm.JvmOverloads
 
 /**
  * Configuration for function calling schema transformers.
@@ -45,8 +44,10 @@ public class FunctionCallingSchemaConfig internal constructor(
         shortDefinitionNames = false,
         definitionNamingStrategy = definitionNamingStrategy,
     ) {
+    /** Creates a configuration with the default values. */
+    public constructor() : this(respectDefaultPresence = JsonSchemaConfig.Default.respectDefaultPresence)
+
     /** Creates a configuration; each parameter is documented on the property of the same name. */
-    @JvmOverloads
     public constructor(
         respectDefaultPresence: Boolean = JsonSchemaConfig.Default.respectDefaultPresence,
         requireNullableFields: Boolean = JsonSchemaConfig.Default.requireNullableFields,
@@ -64,6 +65,25 @@ public class FunctionCallingSchemaConfig internal constructor(
         strictMode = strictMode,
         allowAdditionalProperties = allowAdditionalProperties,
         definitionNamingStrategy = null,
+    )
+
+    // Binary compatibility with callers compiled before allowAdditionalProperties was added
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        respectDefaultPresence: Boolean,
+        requireNullableFields: Boolean,
+        useUnionTypes: Boolean,
+        useNullableField: Boolean,
+        includePolymorphicDiscriminator: Boolean,
+        strictMode: Boolean,
+    ) : this(
+        respectDefaultPresence = respectDefaultPresence,
+        requireNullableFields = requireNullableFields,
+        useUnionTypes = useUnionTypes,
+        useNullableField = useNullableField,
+        includePolymorphicDiscriminator = includePolymorphicDiscriminator,
+        strictMode = strictMode,
+        allowAdditionalProperties = false,
     )
 
     init {

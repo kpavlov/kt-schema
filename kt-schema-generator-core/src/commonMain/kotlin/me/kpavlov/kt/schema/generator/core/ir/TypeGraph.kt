@@ -335,8 +335,8 @@ public fun Literal.toKotlinValue(): Any? =
  * Reference to a subtype in a polymorphic hierarchy.
  *
  * @property discriminatorValue the value that identifies the subtype on the wire. `null` means the explicit name of
- *   the subtype's node if it has one, else its schema definition name. Only front ends whose node names do not carry
- *   the wire value set it.
+ *   the subtype's node if it has one, else its schema definition name. Front ends set it when they know the wire
+ *   value, so that the naming of definitions cannot change it.
  */
 public data class SubtypeRef(
     val id: TypeId,

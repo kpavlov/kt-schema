@@ -3,7 +3,6 @@
 package me.kpavlov.kt.schema.generator.json
 
 import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
-import kotlin.jvm.JvmOverloads
 
 /**
  * Configuration for JSON Schema transformers.
@@ -160,8 +159,10 @@ public open class JsonSchemaConfig @Suppress("LongParameterList") internal const
     @property:ExperimentalSchemaGeneratorApi
     public val definitionNamingStrategy: DefinitionNamingStrategy?,
 ) {
+    /** Creates a configuration with the default values. */
+    public constructor() : this(respectDefaultPresence = true)
+
     /** Creates a configuration; each parameter is documented on the property of the same name. */
-    @JvmOverloads
     public constructor(
         respectDefaultPresence: Boolean = true,
         requireNullableFields: Boolean = false,
@@ -181,6 +182,25 @@ public open class JsonSchemaConfig @Suppress("LongParameterList") internal const
         allowAdditionalProperties = allowAdditionalProperties,
         shortDefinitionNames = shortDefinitionNames,
         definitionNamingStrategy = null,
+    )
+
+    // Binary compatibility with callers compiled before allowAdditionalProperties was added
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        respectDefaultPresence: Boolean,
+        requireNullableFields: Boolean,
+        useUnionTypes: Boolean,
+        useNullableField: Boolean,
+        includePolymorphicDiscriminator: Boolean,
+        includeOpenAPIPolymorphicDiscriminator: Boolean,
+    ) : this(
+        respectDefaultPresence = respectDefaultPresence,
+        requireNullableFields = requireNullableFields,
+        useUnionTypes = useUnionTypes,
+        useNullableField = useNullableField,
+        includePolymorphicDiscriminator = includePolymorphicDiscriminator,
+        includeOpenAPIPolymorphicDiscriminator = includeOpenAPIPolymorphicDiscriminator,
+        allowAdditionalProperties = false,
     )
 
     init {

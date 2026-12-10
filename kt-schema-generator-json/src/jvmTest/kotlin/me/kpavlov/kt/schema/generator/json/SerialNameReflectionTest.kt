@@ -314,4 +314,41 @@ class SerialNameReflectionTest {
             .getValue("type").jsonObject
             .getValue("const").jsonPrimitive.content shouldBe "wire.child"
     }
+
+    @Serializable
+    sealed interface Plant {
+        @Serializable
+        @SerialName("me.kpavlov.kt.schema.generator.json.SerialNameReflectionTest.Plant.Tree")
+        data class Tree(
+            val height: Int,
+        ) : Plant
+    }
+
+    @Serializable
+    data class PlantHolder(
+        val plant: Plant,
+    )
+
+    @Test
+    fun `a custom definition naming strategy keeps a serial name equal to the qualified name as the wire value`() {
+        // Arrange
+        val strategy = DefinitionNamingStrategy { listOf(it.defaultCandidates.first().substringAfterLast('.')) }
+        val customGenerator =
+            ReflectionClassJsonSchemaGenerator(
+                json = Json { encodeDefaults = false },
+                config = JsonSchemaConfig.Default.withDefinitionNamingStrategy(strategy),
+            )
+
+        // Act
+        val schema = customGenerator.generateSchemaString(PlantHolder::class)
+
+        // Assert
+        val tree =
+            Json.parseToJsonElement(schema).jsonObject
+                .getValue($$"$defs").jsonObject
+                .getValue("Tree").jsonObject
+        tree.getValue("properties").jsonObject
+            .getValue("type").jsonObject
+            .getValue("const").jsonPrimitive.content shouldBe "$pkg.Plant.Tree"
+    }
 }

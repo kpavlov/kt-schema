@@ -55,9 +55,14 @@ internal class SerializationIntrospectionContext(
     /** The subtypes of the polymorphic descriptors met, by descriptor instance: open ones cost a module walk. */
     private val subtypesCache = mutableMapOf<DescriptorKey, List<SerialDescriptor>>()
 
-    /** Tells apart the applications of generic classes, see [GenericApplications]. */
+    /**
+     * Tells apart the applications of generic classes, see [GenericApplications]. Opaque types are named by their
+     * serial name, as [toRef] never gives them an identity.
+     */
     val genericApplications =
-        GenericApplications { descriptor -> descriptor.takeIf { it.hasIdentity() }?.let(::identityId) }
+        GenericApplications { descriptor ->
+            descriptor.takeIf { it.hasIdentity() && !it.isOpaque() }?.let(::identityId)
+        }
 
     /** Refs by descriptor instance: [SerialDescriptor.equals] ignores element names and sealed subtypes. */
     private val refCache = mutableMapOf<DescriptorKey, TypeRef>()
@@ -88,7 +93,7 @@ internal class SerializationIntrospectionContext(
         val nullable = type.isNullable
 
         // kotlin.Any, java.lang.Object, and configured opaque types all emit {} (empty schema)
-        opaqueRefOrNull(type.serialName.removeSuffix("?"), nullable)?.let { return it }
+        opaqueRefOrNull(type, nullable)?.let { return it }
 
         // Try primitives first (always inlined)
         primitiveFor(type)?.let { primitiveNode ->
@@ -566,7 +571,7 @@ internal class SerializationIntrospectionContext(
         TypeId(descriptor.unwrapSerialName())
 
     /**
-     * Returns a cached [AnyNode] ref if [serialName] is a known opaque type, null otherwise.
+     * Whether this is an opaque type, emitted as an [AnyNode].
      *
      * Checks [ANY_SERIAL_NAMES] (`kotlin.Any`, `java.lang.Object`) unconditionally, then
      * [SerializationClassSchemaIntrospector.Config.opaqueSerialNames] for caller-configured types.
@@ -575,14 +580,17 @@ internal class SerializationIntrospectionContext(
      * the built-in `kotlin.Any`/`java.lang.Object` handling.
      */
     private fun opaqueRefOrNull(
-        serialName: String,
+        descriptor: SerialDescriptor,
         nullable: Boolean,
     ): TypeRef? =
-        if (serialName in ANY_SERIAL_NAMES || serialName in config.opaqueSerialNames) {
-            if (nullable) ANY_REF_NULLABLE else ANY_REF
-        } else {
-            null
+        when {
+            !descriptor.isOpaque() -> null
+            nullable -> ANY_REF_NULLABLE
+            else -> ANY_REF
         }
+
+    private fun SerialDescriptor.isOpaque(): Boolean =
+        serialName.removeSuffix("?").let { it in ANY_SERIAL_NAMES || it in config.opaqueSerialNames }
 
     private companion object {
         /** Serial names that represent "any value" — mapped to [AnyNode] (empty schema `{}`). */

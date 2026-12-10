@@ -90,7 +90,9 @@ final class me.kpavlov.kt.schema.generator.json/DefinitionNamingContext { // me.
 }
 
 final class me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig : me.kpavlov.kt.schema.generator.json/JsonSchemaConfig { // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig|null[0]
+    constructor <init>() // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.<init>|<init>(){}[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean) // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
 
     final val strictMode // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.strictMode|{}strictMode[0]
         final fun <get-strictMode>(): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.strictMode.<get-strictMode>|<get-strictMode>(){}[0]
@@ -139,7 +141,9 @@ final class me.kpavlov.kt.schema.generator.json/TypeGraphToJsonSchemaTransformer
 }
 
 open class me.kpavlov.kt.schema.generator.json/JsonSchemaConfig { // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig|null[0]
+    constructor <init>() // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.<init>|<init>(){}[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean) // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
 
     final val allowAdditionalProperties // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.allowAdditionalProperties|{}allowAdditionalProperties[0]
         final fun <get-allowAdditionalProperties>(): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.allowAdditionalProperties.<get-allowAdditionalProperties>|<get-allowAdditionalProperties>(){}[0]
