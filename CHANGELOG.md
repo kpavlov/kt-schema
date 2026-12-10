@@ -1,6 +1,49 @@
 ## Unreleased
 
+### Added
+
+- **Pluggable `$defs` naming** (experimental, `@OptIn(ExperimentalSchemaGeneratorApi::class)`).
+  `config.withDefinitionNamingStrategy(...)` sets a `DefinitionNamingStrategy` that proposes candidate names per type;
+  built-ins are `DefinitionNamingStrategy.Qualified` and `.Short` (what `shortDefinitionNames = true` selects).
+  - Names are always unique: a taken name moves on to the next candidate, then gets a number (`name_2`, `name_3`, ...).
+    The root type keeps its name. Adding a same-named type can therefore change an existing `$defs` key.
+  - An explicit name (`@SerialName`, `@JsonTypeName`) stays the discriminator value of a subtype. A subtype without
+    one uses its definition name, so a strategy changes it; generation fails rather than number such a subtype.
+  - `SubtypeRef.discriminatorValue` is a new public property carrying a subtype's explicit wire value.
+  - The `JsonSchemaConfig` constructors are now `@JvmOverloads`.
+
 ### Fixed
+
+- **Types sharing a `@SerialName` or `@JsonTypeName` now generate a schema instead of failing**
+  ([kotlinx-schema#382](https://github.com/Kotlin/kotlinx-schema/issues/382)), in all front ends. Same-named subtypes
+  of different sealed types get the keys `Shape.item` and `Event.item`; other clashes are numbered (`Shared`,
+  `Shared_2`). The discriminator `const` and OpenAPI `discriminator.mapping` keys keep the annotation value (`item`).
+  Two subtypes of one sealed type that share a discriminator value still fail.
+
+  kotlinx.serialization tells classes with one serial name apart by their properties, whatever order they are met in:
+  - different property names: distinct (`Shape.item`, `Event.item`, or numbered);
+  - same names, different types: named by those types (`item_of_String`, `item_of_Int`);
+  - same names and types: one shared definition.
+
+  Applications of a generic class to such classes are told apart too, up to four levels of nested types
+  (`Box<Inner1>` and `Box<Inner2>` get two numbered definitions, `...Box_of_inner_and_1` and `..._and_2`).
+
+  Known limits of the kotlinx.serialization front end:
+  - Types that differ only more than four levels of nested types down: property-name differences share one
+    definition, and type-argument differences are numbered in the order met. So are applications that differ only in
+    a phantom type parameter.
+  - Sealed types with one serial name and the same subtype serial names share a definition, as do all applications
+    of a generic sealed hierarchy (`Res<Int>` gets the schema of `Res<String>`).
+  - A shared definition describes the class met first (e.g. which properties are required).
+  - A class that is both a sealed subtype (directly, or wrapped by a value-class subtype) and a plain property
+    requires the discriminator in both places.
+  - Subtypes shared across sealed types with different `@JsonClassDiscriminator` properties require both properties,
+    which no payload satisfies.
+
+- **`$ref`s to `$defs` keys with `/`, `~`, spaces or `#` resolve.** The key is now written as a JSON Pointer in a URI
+  fragment (`wire/child` becomes `#/$defs/wire~1child`), and non-ASCII characters are percent-encoded as UTF-8
+  (`café` becomes `#/$defs/caf%C3%A9`). The root `$id` is percent-encoded the same way (`Shared#1` becomes
+  `Shared%231`), while `$defs` keys are unchanged. Names made only of URI-safe ASCII characters are unchanged.
 
 - **Nullable enum parameters in function-calling schemas accept `null`.** They were emitted as
   `{"type": ["string", "null"], "enum": ["A", "B"]}`, where `enum` rejected `null`. The `enum` now lists it:
@@ -10,9 +53,15 @@
 
 ### Changed
 
+- `$ref` and the root `$id` percent-encode names with spaces or non-ASCII characters (`café` becomes `caf%C3%A9`),
+  so the output for such existing names changes; see the fix under "Fixed".
 - `StringPropertyDefinition.enum` is now `List<String?>?` (was `List<String>?`) so a string enum can list `null`;
   `StringEnumSerializer` changes accordingly. Code that reads the elements as non-null `String` needs a null
   check. The `string { enum = ... }` DSL accepts `null` and `JsonNull` items.
+- **Breaking (non-JVM binaries):** the six-parameter constructors of `JsonSchemaConfig` and
+  `FunctionCallingSchemaConfig`, kept hidden for binary compatibility, are replaced by `@JvmOverloads` overloads with
+  the same parameters and defaults. JVM binaries are unaffected. Native, JS and Wasm binaries compiled against the
+  hidden six-parameter constructors must be recompiled.
 
 ## 0.10.0
 

@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
 import me.kpavlov.kt.schema.generator.json.serialization.SerializationClassJsonSchemaGenerator.Companion.jsonSchemaOf
 import me.kpavlov.kt.schema.json.encodeToString
@@ -82,6 +83,12 @@ class GenericObjectSerializationTest {
         val strings: Index<String>,
     )
 
+    @Serializable
+    data class OpaqueArguments(
+        val json: Box<JsonElement>,
+        val text: Box<String>,
+    )
+
     //endregion
 
     private val pkg = "me.kpavlov.kt.schema.generator.json.serialization.GenericObjectSerializationTest"
@@ -89,6 +96,15 @@ class GenericObjectSerializationTest {
     private inline fun <reified T> schemaOf(): String = jsonSchemaOf<T>().encodeToString()
 
     private fun String.definitions() = Json.parseToJsonElement(this).jsonObject.getValue($$"$defs").jsonObject
+
+    @Test
+    fun `should name an opaque type argument by its serial name`() {
+        schemaOf<OpaqueArguments>().definitions().keys shouldContainExactlyInAnyOrder
+            listOf(
+                "$pkg.Box_of_JsonElement",
+                "$pkg.Box_of_String",
+            )
+    }
 
     @Test
     fun `should keep a definition per applied argument`() {

@@ -84,6 +84,7 @@ public class TypeGraphToFunctionCallingSchemaTransformer
             FunctionCallingSchema,
             FunctionCallingSchemaConfig,
         >(config = config) {
+        @OptIn(ExperimentalSchemaGeneratorApi::class)
         public override fun transform(
             graph: TypeGraph,
             rootName: String,
@@ -192,7 +193,8 @@ public class TypeGraphToFunctionCallingSchemaTransformer
 
                 is TypeRef.Ref -> {
                     require(depth < MAX_NESTING_DEPTH) {
-                        "Type nesting exceeds $MAX_NESTING_DEPTH levels at '${typeRef.id.value}'. " +
+                        val name = jsonTypeNames[typeRef.id] ?: typeRef.id.value
+                        "Type nesting exceeds $MAX_NESTING_DEPTH levels at '$name'. " +
                             "Recursive or too deeply nested types cannot be represented in a " +
                             "function-calling schema because all types are inlined."
                     }
@@ -422,6 +424,7 @@ public class TypeGraphToFunctionCallingSchemaTransformer
                 node.subtypes.map { subtypeRef ->
                     val subtypeDefinition = convertTypeRef(subtypeRef.ref, graph, jsonTypeNames, depth)
                     val typeName = jsonTypeNames.getValue(subtypeRef.id)
+                    val wireName = graph.wireName(subtypeRef, typeName)
                     subtypeDefinition
                         .let { definition ->
                             @Suppress("UseCheckOrError")
@@ -435,7 +438,7 @@ public class TypeGraphToFunctionCallingSchemaTransformer
                             if (config.includePolymorphicDiscriminator) {
                                 val discriminatorProperty =
                                     StringPropertyDefinition(
-                                        constValue = JsonPrimitive(typeName),
+                                        constValue = JsonPrimitive(wireName),
                                     )
                                 check(node.discriminator.name !in definition.properties.orEmpty()) {
                                     "Property '${node.discriminator.name}' of '$typeName' collides with the " +

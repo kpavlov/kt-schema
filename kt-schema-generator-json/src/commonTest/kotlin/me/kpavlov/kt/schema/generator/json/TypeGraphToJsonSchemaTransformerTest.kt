@@ -2,7 +2,6 @@ package me.kpavlov.kt.schema.generator.json
 
 import io.kotest.assertions.json.shouldEqualJson
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.shouldBe
 import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
 import me.kpavlov.kt.schema.generator.core.ir.Constraint
 import me.kpavlov.kt.schema.generator.core.ir.Discriminator
@@ -359,9 +358,9 @@ class TypeGraphToJsonSchemaTransformerTest {
     }
 
     @Test
-    fun `colliding override names fail with all conflicting ids`() {
-        // ResultA.Success and ResultB.Success are both annotated e.g. @JsonTypeName("Success") —
-        // explicit names are honored exactly, so the clash is reported instead of silently renamed.
+    fun `colliding override names are qualified by their parent type and keep the wire value`() {
+        // ResultA.Success and ResultB.Success are both annotated e.g. @JsonTypeName("Success"):
+        // their definitions are told apart by parent, while the discriminator value stays "Success".
         val rootId = TypeId("com.example.ApiResponse")
         val resultAId = TypeId("com.example.ResultA")
         val resultBId = TypeId("com.example.ResultB")
@@ -387,13 +386,13 @@ class TypeGraphToJsonSchemaTransformerTest {
         val resultANode =
             PolymorphicNode(
                 name = "com.example.ResultA",
-                subtypes = listOf(SubtypeRef(successAId)),
+                subtypes = listOf(SubtypeRef(successAId, discriminatorValue = "Success")),
                 discriminator = Discriminator(name = "type"),
             )
         val resultBNode =
             PolymorphicNode(
                 name = "com.example.ResultB",
-                subtypes = listOf(SubtypeRef(successBId)),
+                subtypes = listOf(SubtypeRef(successBId, discriminatorValue = "Success")),
                 discriminator = Discriminator(name = "type"),
             )
         val rootNode =
@@ -419,12 +418,119 @@ class TypeGraphToJsonSchemaTransformerTest {
                     ),
             )
 
-        val error = shouldThrow<IllegalStateException> { transformer.transform(graph, "com.example.ApiResponse") }
+        val schema = transformer.transform(graph, "com.example.ApiResponse").encodeToString()
 
-        error.message shouldBe
-            "Type name 'Success' is used by multiple declarations: " +
-            "com.example.ResultA.Success, com.example.ResultB.Success. " +
-            "Give them distinct @JsonTypeName/@SerialName values."
+        schema shouldEqualJson
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "com.example.ApiResponse",
+              "type": "object",
+              "properties": {
+                "resultA": { "$ref": "#/$defs/com.example.ResultA" },
+                "resultB": { "$ref": "#/$defs/com.example.ResultB" }
+              },
+              "required": ["resultA", "resultB"],
+              "additionalProperties": false,
+              "$defs": {
+                "com.example.ResultA": { "oneOf": [ { "$ref": "#/$defs/ResultA.Success" } ] },
+                "ResultA.Success": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "Success" },
+                    "value": { "type": "string" }
+                  },
+                  "required": ["type", "value"],
+                  "additionalProperties": false
+                },
+                "com.example.ResultB": { "oneOf": [ { "$ref": "#/$defs/ResultB.Success" } ] },
+                "ResultB.Success": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "Success" },
+                    "code": { "type": "integer" }
+                  },
+                  "required": ["type", "code"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
+    }
+
+    @Test
+    fun `explicit node names stay the discriminator const when subtype refs carry no discriminator value`() {
+        // Hand-built graph: no SubtypeRef.discriminatorValue, so the nodes' explicit name "Success" is the wire name.
+        val rootId = TypeId("a.Root")
+        val raId = TypeId("a.RA")
+        val rbId = TypeId("a.RB")
+        val successAId = TypeId("a.RA.Success")
+        val successBId = TypeId("a.RB.Success")
+        val graph =
+            TypeGraph(
+                root = TypeRef.Ref(rootId),
+                nodes =
+                    mapOf(
+                        rootId to
+                            ObjectNode(
+                                name = "a.Root",
+                                properties =
+                                    listOf(
+                                        Property(name = "ra", type = TypeRef.Ref(raId)),
+                                        Property(name = "rb", type = TypeRef.Ref(rbId)),
+                                    ),
+                            ),
+                        raId to
+                            PolymorphicNode(
+                                name = "a.RA",
+                                subtypes = listOf(SubtypeRef(successAId)),
+                                discriminator = Discriminator(name = "type"),
+                            ),
+                        rbId to
+                            PolymorphicNode(
+                                name = "a.RB",
+                                subtypes = listOf(SubtypeRef(successBId)),
+                                discriminator = Discriminator(name = "type"),
+                            ),
+                        successAId to ObjectNode(name = "Success", properties = emptyList()),
+                        successBId to ObjectNode(name = "Success", properties = emptyList()),
+                    ),
+            )
+
+        val schema = transformer.transform(graph, "a.Root").encodeToString()
+
+        schema shouldEqualJson
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "a.Root",
+              "type": "object",
+              "properties": {
+                "ra": { "$ref": "#/$defs/a.RA" },
+                "rb": { "$ref": "#/$defs/a.RB" }
+              },
+              "required": ["ra", "rb"],
+              "additionalProperties": false,
+              "$defs": {
+                "a.RA": { "oneOf": [ { "$ref": "#/$defs/RA.Success" } ] },
+                "RA.Success": {
+                  "type": "object",
+                  "properties": { "type": { "type": "string", "const": "Success" } },
+                  "required": ["type"],
+                  "additionalProperties": false
+                },
+                "a.RB": { "oneOf": [ { "$ref": "#/$defs/RB.Success" } ] },
+                "RB.Success": {
+                  "type": "object",
+                  "properties": { "type": { "type": "string", "const": "Success" } },
+                  "required": ["type"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
     }
 
     @Test
@@ -527,6 +633,28 @@ class TypeGraphToJsonSchemaTransformerTest {
               "minItems": 1,
               "maxItems": 5,
               "uniqueItems": true
+            }
+            """.trimIndent()
+    }
+
+    @Test
+    fun `inline root id is percent-encoded`() {
+        val graph =
+            TypeGraph(
+                root = TypeRef.Inline(ListNode(element = TypeRef.Inline(PrimitiveNode(PrimitiveKind.INT)))),
+                nodes = emptyMap(),
+            )
+
+        val schemaJson = transformer.transform(graph, "pkg.a b").encodeToString(json)
+
+        schemaJson shouldEqualJson
+            // language=JSON
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "a%20b",
+              "type": "array",
+              "items": { "type": "integer" }
             }
             """.trimIndent()
     }

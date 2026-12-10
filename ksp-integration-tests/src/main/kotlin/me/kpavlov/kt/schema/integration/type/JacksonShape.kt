@@ -17,3 +17,20 @@ sealed class JacksonShape {
     @JsonTypeName("square")
     data class Square(val side: Double) : JacksonShape()
 }
+
+// Two sealed hierarchies whose subtypes share the same @JsonTypeName.
+sealed class JacksonResultA {
+    @JsonTypeName("Success")
+    data class Success(val value: String) : JacksonResultA()
+}
+
+sealed class JacksonResultB {
+    @JsonTypeName("Success")
+    data class Success(val code: Int) : JacksonResultB()
+}
+
+@Schema
+data class JacksonResults(
+    val a: JacksonResultA,
+    val b: JacksonResultB,
+)

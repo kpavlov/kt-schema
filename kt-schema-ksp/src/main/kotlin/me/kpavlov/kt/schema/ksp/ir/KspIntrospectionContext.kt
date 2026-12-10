@@ -20,15 +20,18 @@ import me.kpavlov.kt.schema.generator.core.defaultOpaqueTypeNames
 import me.kpavlov.kt.schema.generator.core.defaultPrimitiveTypeKinds
 import me.kpavlov.kt.schema.generator.core.ir.AnyNode
 import me.kpavlov.kt.schema.generator.core.ir.BaseIntrospectionContext
+import me.kpavlov.kt.schema.generator.core.ir.Discriminator
 import me.kpavlov.kt.schema.generator.core.ir.EnumNode
 import me.kpavlov.kt.schema.generator.core.ir.ListNode
 import me.kpavlov.kt.schema.generator.core.ir.Literal
 import me.kpavlov.kt.schema.generator.core.ir.MapNode
 import me.kpavlov.kt.schema.generator.core.ir.ObjectNode
+import me.kpavlov.kt.schema.generator.core.ir.PolymorphicNode
 import me.kpavlov.kt.schema.generator.core.ir.PrimitiveKind
 import me.kpavlov.kt.schema.generator.core.ir.PrimitiveNode
 import me.kpavlov.kt.schema.generator.core.ir.Property
 import me.kpavlov.kt.schema.generator.core.ir.PropertyValue
+import me.kpavlov.kt.schema.generator.core.ir.SubtypeRef
 import me.kpavlov.kt.schema.generator.core.ir.TypeId
 import me.kpavlov.kt.schema.generator.core.ir.TypeRef
 import me.kpavlov.kt.schema.generator.core.ir.builtInConstraintsFor
@@ -301,8 +304,7 @@ internal class KspIntrospectionContext : BaseIntrospectionContext<KSType>() {
 
             val subtypes =
                 sealedSubclasses.map {
-                    me.kpavlov.kt.schema.generator.core.ir
-                        .SubtypeRef(it.typeId())
+                    SubtypeRef(id = it.typeId(), discriminatorValue = extractNameOverride(it))
                 }
 
             val discriminatorMapping =
@@ -311,11 +313,11 @@ internal class KspIntrospectionContext : BaseIntrospectionContext<KSType>() {
             sealedSubclasses.forEach { toRef(it.asStarProjectedType()) }
 
             val sealedNameOverride = extractNameOverride(decl)
-            me.kpavlov.kt.schema.generator.core.ir.PolymorphicNode(
+            PolymorphicNode(
                 name = sealedNameOverride ?: decl.qualifiedName?.asString() ?: decl.simpleName.asString(),
                 subtypes = subtypes,
                 discriminator =
-                    me.kpavlov.kt.schema.generator.core.ir.Discriminator(
+                    Discriminator(
                         name = decl.discriminatorPropertyName(),
                         mapping = discriminatorMapping,
                     ),

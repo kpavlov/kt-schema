@@ -502,7 +502,8 @@ This code generates:
 | `includePolymorphicDiscriminator`        | `Boolean` | `true`  | Add a `"type"` property with a constant discriminator value to each polymorphic subtype schema.                        |
 | `includeOpenAPIPolymorphicDiscriminator` | `Boolean` | `false` | Include a `discriminator` mapping object in `oneOf` schemas (OpenAPI 3.x). Requires `includePolymorphicDiscriminator`. |
 | `allowAdditionalProperties`              | `Boolean` | `false` | Omit `additionalProperties` from object schemas (extra properties allowed) instead of emitting `false`. Maps are unaffected. |
-| `shortDefinitionNames`                   | `Boolean` | `false` | Use the shortest unique dotted suffix of the qualified name for `$defs` keys, `$ref`s, the root `$id` and discriminator values. Annotation names are kept; kotlinx.serialization schemas are never shortened. |
+| `shortDefinitionNames`                   | `Boolean` | `false` | Use the shortest unique dotted suffix of the qualified name for `$defs` keys, `$ref`s, the root `$id` and discriminator values. Annotation names are kept unless another type claims the same name; kotlinx.serialization schemas are never shortened. |
+| `definitionNamingStrategy`               | `DefinitionNamingStrategy?` | `null` | Experimental; set with `withDefinitionNamingStrategy(...)`. Proposes `$defs` names as ordered candidates; takes precedence over `shortDefinitionNames`. Names are always unique: a type whose candidates are all claimed is numbered (`item_2`). The built-in strategies first qualify a clashing annotation name by its parent type (`Shape.item`). Discriminator values keep their `@SerialName`/`@JsonTypeName`. |
 
 > [!NOTE]
 > `useUnionTypes` and `useNullableField` are mutually exclusive. With both `false`, nullable properties carry no null

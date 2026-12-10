@@ -93,12 +93,12 @@ public class TypeGraphToJsonSchemaTransformer
             rootName: String,
         ): JsonSchema {
             val definitions = mutableMapOf<String, PropertyDefinition>()
-            val jsonTypeNames = graph.jsonTypeNames(config.shortDefinitionNames)
+            val jsonTypeNames = graph.jsonTypeNames(config.effectiveDefinitionNamingStrategy())
             // Resolve the root node directly to avoid the root becoming a bare $ref
             val (rootNode, rootJsonName) =
                 when (val root = graph.root) {
                     is TypeRef.Inline -> {
-                        root.node to ((root.node as? NamedTypeNode)?.name ?: rootName.substringAfterLast('.'))
+                        root.node to schemaId((root.node as? NamedTypeNode)?.name ?: rootName.substringAfterLast('.'))
                     }
 
                     is TypeRef.Ref -> {
@@ -106,7 +106,7 @@ public class TypeGraphToJsonSchemaTransformer
                             checkNotNull(graph.nodes[root.id]) {
                                 "Root type '${root.id.value}' not found in type graph"
                             }
-                        node to jsonTypeNames.getValue(root.id)
+                        node to schemaId(jsonTypeNames.getValue(root.id))
                     }
                 }
             // The root is resolved directly rather than as a `$ref`, so its usage-site constraints land on the schema
@@ -357,7 +357,7 @@ public class TypeGraphToJsonSchemaTransformer
                     ensureNodeInDefinitions(id, node, graph, jsonTypeNames, definitions)
                     val refDef =
                         ReferencePropertyDefinition(
-                            ref = $$"#/$defs/$${jsonTypeNames.getValue(id)}",
+                            ref = defRef(jsonTypeNames.getValue(id)),
                         ).withConstraints(node, typeRef.constraints)
                     if (typeRef.nullable && !config.omitsNullMarker) {
                         OneOfPropertyDefinition(
@@ -648,6 +648,7 @@ public class TypeGraphToJsonSchemaTransformer
                             "Subtype '${subtypeRef.id.value}' not found in type graph"
                         }
                     val typeName = jsonTypeNames.getValue(subtypeRef.id)
+                    val wireName = graph.wireName(subtypeRef, typeName)
 
                     // Register subtype through the shared cycle-safe path
                     ensureNodeInDefinitions(subtypeRef.id, subtypeNode, graph, jsonTypeNames, definitions)
@@ -657,7 +658,7 @@ public class TypeGraphToJsonSchemaTransformer
                     if (registered is ObjectPropertyDefinition && config.includePolymorphicDiscriminator) {
                         val discriminatorProperty =
                             StringPropertyDefinition(
-                                constValue = JsonPrimitive(typeName),
+                                constValue = JsonPrimitive(wireName),
                             )
                         val existing = registered.properties.orEmpty()[node.discriminator.name]
 
@@ -679,7 +680,7 @@ public class TypeGraphToJsonSchemaTransformer
                     }
 
                     // Return a reference to this definition
-                    ReferencePropertyDefinition(ref = $$"#/$defs/$${typeName}")
+                    ReferencePropertyDefinition(ref = defRef(typeName))
                 }
 
             // Convert discriminator with proper $ref paths if OpenAPI polymorphic discriminator is enabled.
@@ -696,7 +697,7 @@ public class TypeGraphToJsonSchemaTransformer
                             disc.mapping?.let {
                                 node.subtypes.associate { subtype ->
                                     val typeName = jsonTypeNames.getValue(subtype.id)
-                                    typeName to $$"#/$defs/$$typeName"
+                                    graph.wireName(subtype, typeName) to defRef(typeName)
                                 }
                             }
                         Discriminator(

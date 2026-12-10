@@ -411,6 +411,84 @@ class TypeGraphToFunctionCallingSchemaTransformerTest {
         nullOptions.shouldBeEmpty()
     }
 
+    @Test
+    fun `explicit node names stay the discriminator const when subtype refs carry no discriminator value`() {
+        // Given
+        val drawId = TypeId("draw")
+        val raId = TypeId("a.RA")
+        val rbId = TypeId("a.RB")
+        val successAId = TypeId("a.RA.Success")
+        val successBId = TypeId("a.RB.Success")
+        val graph =
+            TypeGraph(
+                root = TypeRef.Ref(drawId),
+                nodes =
+                    mapOf(
+                        drawId to
+                            ObjectNode(
+                                name = "draw",
+                                properties =
+                                    listOf(
+                                        Property(name = "ra", type = TypeRef.Ref(raId)),
+                                        Property(name = "rb", type = TypeRef.Ref(rbId)),
+                                    ),
+                            ),
+                        raId to
+                            PolymorphicNode(
+                                name = "a.RA",
+                                subtypes = listOf(SubtypeRef(successAId)),
+                                discriminator = Discriminator(name = "type"),
+                            ),
+                        rbId to
+                            PolymorphicNode(
+                                name = "a.RB",
+                                subtypes = listOf(SubtypeRef(successBId)),
+                                discriminator = Discriminator(name = "type"),
+                            ),
+                        successAId to ObjectNode(name = "Success", properties = emptyList()),
+                        successBId to ObjectNode(name = "Success", properties = emptyList()),
+                    ),
+            )
+        val transformer = TypeGraphToFunctionCallingSchemaTransformer(FunctionCallingSchemaConfig.Lenient)
+
+        // When
+        val schema = transformer.transform(graph, "draw")
+
+        // Then
+        schema.encode() shouldEqualJson
+            // language=json
+            """
+            {
+              "type": "function",
+              "name": "draw",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "ra": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": { "type": { "type": "string", "const": "Success" } },
+                        "required": ["type"]
+                      }
+                    ]
+                  },
+                  "rb": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": { "type": { "type": "string", "const": "Success" } },
+                        "required": ["type"]
+                      }
+                    ]
+                  }
+                },
+                "required": ["ra", "rb"]
+              }
+            }
+            """.trimIndent()
+    }
+
     @OptIn(ExperimentalSchemaGeneratorApi::class)
     @Test
     fun `constraints on parameter type refs are emitted as validation keywords`() {

@@ -3,6 +3,7 @@ package me.kpavlov.kt.schema.generator.json
 import com.fasterxml.jackson.annotation.JsonTypeName
 import io.kotest.assertions.json.shouldEqualJson
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import me.kpavlov.kt.schema.generator.core.SchemaGeneratorService
 import me.kpavlov.kt.schema.json.JsonSchema
@@ -62,6 +63,22 @@ class SharedTypeNameTest {
         ) : Ambiguous
     }
 
+    @JsonTypeName("me.kpavlov.kt.schema.generator.json.SharedTypeNameTest.Base.Sub")
+    data class Aaa(
+        val x: Int,
+    )
+
+    sealed interface Base {
+        data class Sub(
+            val y: String,
+        ) : Base
+    }
+
+    data class HolderA(
+        val other: Aaa,
+        val base: Base,
+    )
+
     @JsonTypeName("Node")
     data class TreeNode(
         val children: List<TreeNode>,
@@ -73,27 +90,122 @@ class SharedTypeNameTest {
     private val pkg = "me.kpavlov.kt.schema.generator.json.SharedTypeNameTest"
 
     @Test
-    fun `should fail when two classes share a name override`() {
-        val error = shouldThrow<IllegalStateException> { generator.generateSchema(Payload::class) }
+    fun `should number classes that share a name override`() {
+        // Act
+        val schema = generator.generateSchema(Payload::class).encodeToString()
 
-        error.message shouldStartWith
-            "Type name 'Shared' is used by multiple declarations: $pkg.CountValue, $pkg.TextValue."
+        // Assert
+        schema shouldEqualJson
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "$$pkg.Payload",
+              "type": "object",
+              "properties": {
+                "textValue": { "$ref": "#/$defs/Shared_2" },
+                "countValue": { "$ref": "#/$defs/Shared" }
+              },
+              "required": ["textValue", "countValue"],
+              "additionalProperties": false,
+              "$defs": {
+                "Shared_2": {
+                  "type": "object",
+                  "properties": { "text": { "type": "string" } },
+                  "required": ["text"],
+                  "additionalProperties": false
+                },
+                "Shared": {
+                  "type": "object",
+                  "properties": { "count": { "type": "integer" } },
+                  "required": ["count"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
     }
 
     @Test
-    fun `should fail with the same message regardless of property order`() {
-        val error = shouldThrow<IllegalStateException> { generator.generateSchema(ReversedPayload::class) }
+    fun `should number the same classes the same way regardless of property order`() {
+        // Act
+        val schema = generator.generateSchema(ReversedPayload::class).encodeToString()
 
-        error.message shouldStartWith
-            "Type name 'Shared' is used by multiple declarations: $pkg.CountValue, $pkg.TextValue."
+        // Assert
+        schema shouldEqualJson
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "$$pkg.ReversedPayload",
+              "type": "object",
+              "properties": {
+                "countValue": { "$ref": "#/$defs/Shared" },
+                "textValue": { "$ref": "#/$defs/Shared_2" }
+              },
+              "required": ["countValue", "textValue"],
+              "additionalProperties": false,
+              "$defs": {
+                "Shared": {
+                  "type": "object",
+                  "properties": { "count": { "type": "integer" } },
+                  "required": ["count"],
+                  "additionalProperties": false
+                },
+                "Shared_2": {
+                  "type": "object",
+                  "properties": { "text": { "type": "string" } },
+                  "required": ["text"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
     }
 
     @Test
-    fun `should fail when subtypes of different hierarchies share a name override`() {
-        val error = shouldThrow<IllegalStateException> { generator.generateSchema(Results::class) }
+    fun `should qualify subtypes of different hierarchies sharing a name override by their parent`() {
+        // Act
+        val schema = generator.generateSchema(Results::class).encodeToString()
 
-        error.message shouldStartWith
-            "Type name 'Success' is used by multiple declarations: $pkg.ResultA.Success, $pkg.ResultB.Success."
+        // Assert
+        schema shouldEqualJson
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "$$pkg.Results",
+              "type": "object",
+              "properties": {
+                "a": { "$ref": "#/$defs/$$pkg.ResultA" },
+                "b": { "$ref": "#/$defs/$$pkg.ResultB" }
+              },
+              "required": ["a", "b"],
+              "additionalProperties": false,
+              "$defs": {
+                "$$pkg.ResultA": { "oneOf": [ { "$ref": "#/$defs/ResultA.Success" } ] },
+                "ResultA.Success": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "Success" },
+                    "value": { "type": "string" }
+                  },
+                  "required": ["type", "value"],
+                  "additionalProperties": false
+                },
+                "$$pkg.ResultB": { "oneOf": [ { "$ref": "#/$defs/ResultB.Success" } ] },
+                "ResultB.Success": {
+                  "type": "object",
+                  "properties": {
+                    "type": { "type": "string", "const": "Success" },
+                    "data": { "type": "integer" }
+                  },
+                  "required": ["type", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
     }
 
     @Test
@@ -102,6 +214,15 @@ class SharedTypeNameTest {
 
         error.message shouldStartWith
             "Type name 'Same' is used by multiple declarations: $pkg.Ambiguous.B, $pkg.Ambiguous.C."
+    }
+
+    @Test
+    fun `should fail instead of numbering an unannotated subtype whose name another type claims`() {
+        val error = shouldThrow<IllegalStateException> { generator.generateSchema(HolderA::class) }
+
+        error.message shouldBe
+            "Type name '$pkg.Base.Sub' is used by multiple declarations: $pkg.Aaa, $pkg.Base.Sub. " +
+            "Give them distinct @JsonTypeName/@SerialName values or distinct candidates in the naming strategy."
     }
 
     @Test

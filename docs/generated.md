@@ -420,7 +420,9 @@ println(schema.encodeToString(Json { prettyPrint = true }))
   (e.g., `com.example.Animal.Dog`) to avoid collisions across packages
 - **Name overrides**: a subtype annotated with `@SerialName`/`@JsonTypeName` (or another recognized name-override
   annotation) uses that short name instead of its FQN — like `Cat` above, overridden via `@SerialName("Cat")`.
-  Two declarations with the same explicit name fail schema generation instead of being renamed
+  Declarations that share an explicit name are qualified by their parent (`Shape.item`) and otherwise numbered
+  (`item`, `item_2`). Generation fails only for two subtypes of one sealed type that share a discriminator value, and
+  for a subtype without an explicit name that would have to be numbered, as that would change its discriminator value
 - **Discriminator property**: A `type` field with a `const` value is automatically added to each subtype for runtime
   dispatch. The reflection and KSP front ends take the name from `@JsonClassDiscriminator("...")` or
   `@JsonTypeInfo(property = "...")` on the sealed type or its supertypes; a subtype declaring a property with that name
