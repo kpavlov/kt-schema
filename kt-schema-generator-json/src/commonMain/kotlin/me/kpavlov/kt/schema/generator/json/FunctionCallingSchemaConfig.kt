@@ -1,4 +1,9 @@
+@file:OptIn(ExperimentalSchemaGeneratorApi::class)
+
 package me.kpavlov.kt.schema.generator.json
+
+import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
+import kotlin.jvm.JvmOverloads
 
 /**
  * Configuration for function calling schema transformers.
@@ -12,12 +17,12 @@ package me.kpavlov.kt.schema.generator.json
  *
  * @see [OpenAI Function Calling](https://developers.openai.com/api/docs/guides/function-calling)
  */
-public class FunctionCallingSchemaConfig(
-    respectDefaultPresence: Boolean = JsonSchemaConfig.Default.respectDefaultPresence,
-    requireNullableFields: Boolean = JsonSchemaConfig.Default.requireNullableFields,
-    useUnionTypes: Boolean = JsonSchemaConfig.Default.useUnionTypes,
-    useNullableField: Boolean = JsonSchemaConfig.Default.useNullableField,
-    includePolymorphicDiscriminator: Boolean = JsonSchemaConfig.Default.includePolymorphicDiscriminator,
+public class FunctionCallingSchemaConfig internal constructor(
+    respectDefaultPresence: Boolean,
+    requireNullableFields: Boolean,
+    useUnionTypes: Boolean,
+    useNullableField: Boolean,
+    includePolymorphicDiscriminator: Boolean,
     /**
      * Whether to set the `strict: true` flag in function calling schema output.
      *
@@ -26,25 +31,30 @@ public class FunctionCallingSchemaConfig(
      *
      * Default: `true`
      */
-    public val strictMode: Boolean = true,
-    allowAdditionalProperties: Boolean = false,
+    public val strictMode: Boolean,
+    allowAdditionalProperties: Boolean,
+    definitionNamingStrategy: DefinitionNamingStrategy?,
 ) : JsonSchemaConfig(
         respectDefaultPresence = respectDefaultPresence,
         requireNullableFields = requireNullableFields,
         useUnionTypes = useUnionTypes,
         useNullableField = useNullableField,
         includePolymorphicDiscriminator = includePolymorphicDiscriminator,
+        includeOpenAPIPolymorphicDiscriminator = false,
         allowAdditionalProperties = allowAdditionalProperties,
+        shortDefinitionNames = false,
+        definitionNamingStrategy = definitionNamingStrategy,
     ) {
-    // Binary compatibility with callers compiled before allowAdditionalProperties was added
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    /** Creates a configuration; each parameter is documented on the property of the same name. */
+    @JvmOverloads
     public constructor(
-        respectDefaultPresence: Boolean,
-        requireNullableFields: Boolean,
-        useUnionTypes: Boolean,
-        useNullableField: Boolean,
-        includePolymorphicDiscriminator: Boolean,
-        strictMode: Boolean,
+        respectDefaultPresence: Boolean = JsonSchemaConfig.Default.respectDefaultPresence,
+        requireNullableFields: Boolean = JsonSchemaConfig.Default.requireNullableFields,
+        useUnionTypes: Boolean = JsonSchemaConfig.Default.useUnionTypes,
+        useNullableField: Boolean = JsonSchemaConfig.Default.useNullableField,
+        includePolymorphicDiscriminator: Boolean = JsonSchemaConfig.Default.includePolymorphicDiscriminator,
+        strictMode: Boolean = true,
+        allowAdditionalProperties: Boolean = false,
     ) : this(
         respectDefaultPresence = respectDefaultPresence,
         requireNullableFields = requireNullableFields,
@@ -52,7 +62,8 @@ public class FunctionCallingSchemaConfig(
         useNullableField = useNullableField,
         includePolymorphicDiscriminator = includePolymorphicDiscriminator,
         strictMode = strictMode,
-        allowAdditionalProperties = false,
+        allowAdditionalProperties = allowAdditionalProperties,
+        definitionNamingStrategy = null,
     )
 
     init {
@@ -60,6 +71,22 @@ public class FunctionCallingSchemaConfig(
             "strictMode requires allowAdditionalProperties = false"
         }
     }
+
+    // Function calling schemas have no `$defs`, so shortDefinitionNames is not carried over.
+    override fun withNaming(
+        shortDefinitionNames: Boolean,
+        strategy: DefinitionNamingStrategy?,
+    ): JsonSchemaConfig =
+        FunctionCallingSchemaConfig(
+            respectDefaultPresence = respectDefaultPresence,
+            requireNullableFields = requireNullableFields,
+            useUnionTypes = useUnionTypes,
+            useNullableField = useNullableField,
+            includePolymorphicDiscriminator = includePolymorphicDiscriminator,
+            strictMode = strictMode,
+            allowAdditionalProperties = allowAdditionalProperties,
+            definitionNamingStrategy = strategy,
+        )
 
     public companion object {
         /**

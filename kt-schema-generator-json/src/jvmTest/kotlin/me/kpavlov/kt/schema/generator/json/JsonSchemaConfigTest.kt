@@ -10,6 +10,7 @@ import io.kotest.matchers.equals.shouldNotBeEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.types.shouldBeInstanceOf
 import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
 import me.kpavlov.kt.schema.generator.core.ir.ListNode
 import me.kpavlov.kt.schema.generator.core.ir.MapNode
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.Test
 
 /**
@@ -188,10 +190,43 @@ class JsonSchemaConfigTest {
     @Test
     fun `should allow a callable reference to the constructor`() {
         val factory: () -> JsonSchemaConfig = ::JsonSchemaConfig
-        val reference = ::JsonSchemaConfig
+        val reference: (Boolean, Boolean, Boolean, Boolean, Boolean, Boolean, Boolean, Boolean) -> JsonSchemaConfig =
+            ::JsonSchemaConfig
 
         factory() shouldBe JsonSchemaConfig.Default
-        reference.name shouldBe "<init>"
+        reference(false, true, false, true, true, true, true, true) shouldBe
+            JsonSchemaConfig(
+                respectDefaultPresence = false,
+                requireNullableFields = true,
+                useUnionTypes = false,
+                useNullableField = true,
+                includePolymorphicDiscriminator = true,
+                includeOpenAPIPolymorphicDiscriminator = true,
+                allowAdditionalProperties = true,
+                shortDefinitionNames = true,
+            )
+    }
+
+    @Test
+    fun `should not expose a setter for definitionNamingStrategy`() {
+        JsonSchemaConfig::class.java.methods.none { it.name.startsWith("setDefinitionNamingStrategy") } shouldBe true
+    }
+
+    @Test
+    fun `should keep the six-argument constructor of FunctionCallingSchemaConfig for binary compatibility`() {
+        val constructor = FunctionCallingSchemaConfig::class.java.getConstructor(*Array(6) { Boolean::class.java })
+
+        val config = constructor.newInstance(false, true, false, true, true, false)
+
+        config shouldBe
+            FunctionCallingSchemaConfig(
+                respectDefaultPresence = false,
+                requireNullableFields = true,
+                useUnionTypes = false,
+                useNullableField = true,
+                includePolymorphicDiscriminator = true,
+                strictMode = false,
+            )
     }
 
     @Test
@@ -216,6 +251,43 @@ class JsonSchemaConfigTest {
     }
 
     @Test
+    fun `withDefinitionNamingStrategy should leave the receiver without a strategy`() {
+        val strategy = DefinitionNamingStrategy { listOf("Name") }
+
+        val copy = JsonSchemaConfig.Default.withDefinitionNamingStrategy(strategy)
+
+        copy.definitionNamingStrategy shouldBe strategy
+        JsonSchemaConfig.Default.definitionNamingStrategy shouldBe null
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `withDefinitionNamingStrategy should keep a FunctionCallingSchemaConfig and its strictMode`(strict: Boolean) {
+        val strategy = DefinitionNamingStrategy { listOf("Name") }
+        val source = FunctionCallingSchemaConfig(strictMode = strict)
+
+        val copy = source.withDefinitionNamingStrategy(strategy)
+
+        assertSoftly(copy) {
+            shouldBeInstanceOf<FunctionCallingSchemaConfig>().strictMode shouldBe strict
+            definitionNamingStrategy shouldBe strategy
+        }
+        source.definitionNamingStrategy shouldBe null
+    }
+
+    @Test
+    fun `should keep the no-arg constructors for Java callers`() {
+        val jsonConfig = JsonSchemaConfig::class.java.getConstructor().newInstance()
+        val functionConfig = FunctionCallingSchemaConfig::class.java.getConstructor().newInstance()
+
+        jsonConfig shouldBe JsonSchemaConfig()
+        assertSoftly(functionConfig) {
+            shouldBe(FunctionCallingSchemaConfig())
+            strictMode shouldBe true
+        }
+    }
+
+    @Test
     fun `should have no definitionNamingStrategy by default`() {
         JsonSchemaConfig.Default.definitionNamingStrategy shouldBe null
     }
@@ -224,6 +296,19 @@ class JsonSchemaConfigTest {
     fun `only Lenient should enable shortDefinitionNames`() {
         listOf(JsonSchemaConfig.Default, JsonSchemaConfig.Strict, JsonSchemaConfig.OpenAPI, JsonSchemaConfig.Lenient)
             .map { it.shortDefinitionNames } shouldBe listOf(false, false, false, true)
+    }
+
+    @Test
+    fun `effectiveDefinitionNamingStrategy should follow shortDefinitionNames unless a strategy is set`() {
+        val custom = DefinitionNamingStrategy { listOf("Name") }
+
+        val flagOn = JsonSchemaConfig.Lenient
+        val flagOff = JsonSchemaConfig.Default
+        val explicitOverFlag = JsonSchemaConfig.Lenient.withDefinitionNamingStrategy(custom)
+
+        flagOn.effectiveDefinitionNamingStrategy() shouldBe DefinitionNamingStrategy.Short
+        flagOff.effectiveDefinitionNamingStrategy() shouldBe DefinitionNamingStrategy.Qualified
+        explicitOverFlag.effectiveDefinitionNamingStrategy() shouldBe custom
     }
 
     @Test
@@ -403,5 +488,14 @@ class JsonSchemaConfigTest {
             includeOpenAPIPolymorphicDiscriminator shouldBe true
             allowAdditionalProperties shouldBe false
         }
+        config shouldBe
+            JsonSchemaConfig(
+                respectDefaultPresence = false,
+                requireNullableFields = true,
+                useUnionTypes = false,
+                useNullableField = true,
+                includePolymorphicDiscriminator = true,
+                includeOpenAPIPolymorphicDiscriminator = true,
+            )
     }
 }

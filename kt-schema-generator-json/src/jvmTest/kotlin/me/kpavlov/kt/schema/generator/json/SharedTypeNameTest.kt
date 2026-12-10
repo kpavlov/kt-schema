@@ -3,6 +3,7 @@ package me.kpavlov.kt.schema.generator.json
 import com.fasterxml.jackson.annotation.JsonTypeName
 import io.kotest.assertions.json.shouldEqualJson
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import me.kpavlov.kt.schema.generator.core.SchemaGeneratorService
 import me.kpavlov.kt.schema.json.JsonSchema
@@ -61,6 +62,22 @@ class SharedTypeNameTest {
             val y: Int,
         ) : Ambiguous
     }
+
+    @JsonTypeName("me.kpavlov.kt.schema.generator.json.SharedTypeNameTest.Base.Sub")
+    data class Aaa(
+        val x: Int,
+    )
+
+    sealed interface Base {
+        data class Sub(
+            val y: String,
+        ) : Base
+    }
+
+    data class HolderA(
+        val other: Aaa,
+        val base: Base,
+    )
 
     @JsonTypeName("Node")
     data class TreeNode(
@@ -197,6 +214,15 @@ class SharedTypeNameTest {
 
         error.message shouldStartWith
             "Type name 'Same' is used by multiple declarations: $pkg.Ambiguous.B, $pkg.Ambiguous.C."
+    }
+
+    @Test
+    fun `should fail instead of numbering an unannotated subtype whose name another type claims`() {
+        val error = shouldThrow<IllegalStateException> { generator.generateSchema(HolderA::class) }
+
+        error.message shouldBe
+            "Type name '$pkg.Base.Sub' is used by multiple declarations: $pkg.Aaa, $pkg.Base.Sub. " +
+            "Give them distinct @JsonTypeName/@SerialName values or distinct candidates in the naming strategy."
     }
 
     @Test

@@ -370,7 +370,7 @@ class SerialNameCollisionTest {
         // Arrange
         val strategy =
             DefinitionNamingStrategy { type ->
-                listOf("def_${type.explicitName ?: type.id.value.substringAfterLast('.')}")
+                listOf("def_${type.explicitName ?: type.defaultCandidates.first().substringAfterLast('.')}")
             }
         val generator =
             SerializationClassJsonSchemaGenerator(

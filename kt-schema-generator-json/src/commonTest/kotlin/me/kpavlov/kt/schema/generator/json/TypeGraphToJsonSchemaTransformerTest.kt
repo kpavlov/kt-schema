@@ -2,7 +2,6 @@ package me.kpavlov.kt.schema.generator.json
 
 import io.kotest.assertions.json.shouldEqualJson
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.shouldBe
 import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
 import me.kpavlov.kt.schema.generator.core.ir.Constraint
 import me.kpavlov.kt.schema.generator.core.ir.Discriminator
@@ -461,6 +460,80 @@ class TypeGraphToJsonSchemaTransformerTest {
     }
 
     @Test
+    fun `explicit node names stay the discriminator const when subtype refs carry no discriminator value`() {
+        // Hand-built graph: no SubtypeRef.discriminatorValue, so the nodes' explicit name "Success" is the wire name.
+        val rootId = TypeId("a.Root")
+        val raId = TypeId("a.RA")
+        val rbId = TypeId("a.RB")
+        val successAId = TypeId("a.RA.Success")
+        val successBId = TypeId("a.RB.Success")
+        val graph =
+            TypeGraph(
+                root = TypeRef.Ref(rootId),
+                nodes =
+                    mapOf(
+                        rootId to
+                            ObjectNode(
+                                name = "a.Root",
+                                properties =
+                                    listOf(
+                                        Property(name = "ra", type = TypeRef.Ref(raId)),
+                                        Property(name = "rb", type = TypeRef.Ref(rbId)),
+                                    ),
+                            ),
+                        raId to
+                            PolymorphicNode(
+                                name = "a.RA",
+                                subtypes = listOf(SubtypeRef(successAId)),
+                                discriminator = Discriminator(name = "type"),
+                            ),
+                        rbId to
+                            PolymorphicNode(
+                                name = "a.RB",
+                                subtypes = listOf(SubtypeRef(successBId)),
+                                discriminator = Discriminator(name = "type"),
+                            ),
+                        successAId to ObjectNode(name = "Success", properties = emptyList()),
+                        successBId to ObjectNode(name = "Success", properties = emptyList()),
+                    ),
+            )
+
+        val schema = transformer.transform(graph, "a.Root").encodeToString()
+
+        schema shouldEqualJson
+            // language=json
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "a.Root",
+              "type": "object",
+              "properties": {
+                "ra": { "$ref": "#/$defs/a.RA" },
+                "rb": { "$ref": "#/$defs/a.RB" }
+              },
+              "required": ["ra", "rb"],
+              "additionalProperties": false,
+              "$defs": {
+                "a.RA": { "oneOf": [ { "$ref": "#/$defs/RA.Success" } ] },
+                "RA.Success": {
+                  "type": "object",
+                  "properties": { "type": { "type": "string", "const": "Success" } },
+                  "required": ["type"],
+                  "additionalProperties": false
+                },
+                "a.RB": { "oneOf": [ { "$ref": "#/$defs/RB.Success" } ] },
+                "RB.Success": {
+                  "type": "object",
+                  "properties": { "type": { "type": "string", "const": "Success" } },
+                  "required": ["type"],
+                  "additionalProperties": false
+                }
+              }
+            }
+            """.trimIndent()
+    }
+
+    @Test
     fun `enum node default value is emitted as default on its own defs schema`() {
         val statusId = TypeId("Status")
         val statusNode = EnumNode(name = "Status", entries = listOf("ACTIVE", "INACTIVE"), defaultValue = "ACTIVE")
@@ -560,6 +633,28 @@ class TypeGraphToJsonSchemaTransformerTest {
               "minItems": 1,
               "maxItems": 5,
               "uniqueItems": true
+            }
+            """.trimIndent()
+    }
+
+    @Test
+    fun `inline root id is percent-encoded`() {
+        val graph =
+            TypeGraph(
+                root = TypeRef.Inline(ListNode(element = TypeRef.Inline(PrimitiveNode(PrimitiveKind.INT)))),
+                nodes = emptyMap(),
+            )
+
+        val schemaJson = transformer.transform(graph, "pkg.a b").encodeToString(json)
+
+        schemaJson shouldEqualJson
+            // language=JSON
+            $$"""
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$id": "a%20b",
+              "type": "array",
+              "items": { "type": "integer" }
             }
             """.trimIndent()
     }

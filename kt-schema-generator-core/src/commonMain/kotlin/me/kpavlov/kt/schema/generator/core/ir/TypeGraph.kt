@@ -17,7 +17,7 @@ public data class TypeGraph(
  * the serial name in the kotlinx.serialization front end. A generic class applied to type arguments
  * appends them, as built by [appliedTypeId]: `pkg.Box<kotlin.String>`. It is never a name override such
  * as `@JsonTypeName`; see [NamedTypeNode.name] for that. The serialization front end tells distinct types that
- * share a serial name apart by a numbered id (`name#2`), which is never emitted.
+ * share a serial name apart by an internal id, which the built-in naming strategies never emit.
  */
 @JvmInline
 public value class TypeId(
@@ -124,7 +124,8 @@ public sealed interface TypeNode {
  *   ends populate it with the `@JsonTypeName` override when present, otherwise with the [TypeId] value.
  *   The serialization front end uses the raw `@SerialName` value without an FQN fallback.
  * - An explicit name (one that differs from the [TypeId] value) is the wire name: it is the
- *   discriminator `const` and never changes. The `$ref`/`$id`/`$defs` name of a node reachable via [TypeId]
+ *   discriminator `const` of a polymorphic subtype, unless [SubtypeRef.discriminatorValue] sets one, and the
+ *   naming never changes it. The `$ref`/`$id`/`$defs` name of a node reachable via [TypeId]
  *   is resolved separately by [TypeGraph.jsonTypeNames], which prefers the explicit name but
  *   qualifies or numbers it if another declaration claims the same name.
  */
@@ -333,8 +334,9 @@ public fun Literal.toKotlinValue(): Any? =
 /**
  * Reference to a subtype in a polymorphic hierarchy.
  *
- * @property discriminatorValue the value that identifies the subtype on the wire, or `null` if the subtype has no
- *   explicit one, in which case emitters use its schema definition name.
+ * @property discriminatorValue the value that identifies the subtype on the wire. `null` means the explicit name of
+ *   the subtype's node if it has one, else its schema definition name. Only front ends whose node names do not carry
+ *   the wire value set it.
  */
 public data class SubtypeRef(
     val id: TypeId,

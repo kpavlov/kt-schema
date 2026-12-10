@@ -618,10 +618,7 @@ internal class ReflectionIntrospectionContext : BaseIntrospectionContext<KType>(
 
         val subtypes =
             sealedSubclasses.map { subclass ->
-                SubtypeRef(
-                    id = createTypeId(subclass),
-                    discriminatorValue = extractNameOverride(subclass.java.annotations.toList()),
-                )
+                SubtypeRef(createTypeId(subclass))
             }
 
         // Build discriminator mapping: wire name -> TypeId

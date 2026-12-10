@@ -1,7 +1,13 @@
+@file:OptIn(ExperimentalSchemaGeneratorApi::class)
+
 package me.kpavlov.kt.schema.generator.json
 
 import io.kotest.matchers.shouldBe
+import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
+import me.kpavlov.kt.schema.generator.core.ir.Discriminator
 import me.kpavlov.kt.schema.generator.core.ir.ObjectNode
+import me.kpavlov.kt.schema.generator.core.ir.PolymorphicNode
+import me.kpavlov.kt.schema.generator.core.ir.SubtypeRef
 import me.kpavlov.kt.schema.generator.core.ir.TypeGraph
 import me.kpavlov.kt.schema.generator.core.ir.TypeId
 import me.kpavlov.kt.schema.generator.core.ir.TypeNode
@@ -11,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
+import kotlin.test.Test
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class JsonTypeNamesTest {
@@ -18,15 +25,15 @@ class JsonTypeNamesTest {
     private fun graphOf(vararg entries: Pair<String, String>): TypeGraph {
         val nodes: Map<TypeId, TypeNode> =
             entries.associate { (id, name) -> TypeId(id) to ObjectNode(name = name, properties = emptyList()) }
-        return TypeGraph(root = TypeRef.Ref(nodes.keys.first()), nodes = nodes)
+        return TypeGraph(root = TypeRef.Ref(nodes.keys.minBy { it.value }), nodes = nodes)
     }
 
     fun cases(): List<Arguments> =
         buildList {
-            addAll(this@JsonTypeNamesTest.plainCases())
-            addAll(this@JsonTypeNamesTest.genericNameCases())
-            addAll(this@JsonTypeNamesTest.genericCollisionCases())
-            addAll(this@JsonTypeNamesTest.duplicateNameCases())
+            addAll(plainCases())
+            addAll(genericNameCases())
+            addAll(genericCollisionCases())
+            addAll(duplicateNameCases())
         }
 
     private fun plainCases(): List<Arguments> =
@@ -208,8 +215,9 @@ class JsonTypeNamesTest {
         expected: Map<String, String>,
     ) {
         // When
-        val forward = graphOf(*entries.toTypedArray()).jsonTypeNames(shortNames)
-        val reversed = graphOf(*entries.reversed().toTypedArray()).jsonTypeNames(shortNames)
+        val naming = if (shortNames) DefinitionNamingStrategy.Short else DefinitionNamingStrategy.Qualified
+        val forward = graphOf(*entries.toTypedArray()).jsonTypeNames(naming)
+        val reversed = graphOf(*entries.reversed().toTypedArray()).jsonTypeNames(naming)
 
         // Then
         forward.mapKeys { it.key.value } shouldBe expected
@@ -228,6 +236,9 @@ class JsonTypeNamesTest {
             "has space|#/\$defs/has%20space",
             "Shared#1|#/\$defs/Shared%231",
             "100%|#/\$defs/100%25",
+            "café|#/\$defs/caf%C3%A9",
+            "日本|#/\$defs/%E6%97%A5%E6%9C%AC",
+            "smile\uD83D\uDE00|#/\$defs/smile%F0%9F%98%80",
         ],
     )
     fun `should encode a definition name as a JSON pointer in a URI fragment`(
@@ -235,5 +246,77 @@ class JsonTypeNamesTest {
         expected: String,
     ) {
         defRef(name) shouldBe expected
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "com.acme.Payload|com.acme.Payload",
+            "a/b|a/b",
+            "has space|has%20space",
+            "Shared#1|Shared%231",
+            "café|caf%C3%A9",
+        ],
+    )
+    fun `should percent-encode a root id but keep a slash`(
+        name: String,
+        expected: String,
+    ) {
+        schemaId(name) shouldBe expected
+    }
+
+    @ParameterizedTest
+    @CsvSource("a.First,leaf,leaf_2", "b.Second,leaf_2,leaf")
+    fun `should let the root keep the name that other types share`(
+        root: String,
+        expectedFirst: String,
+        expectedSecond: String,
+    ) {
+        // Arrange
+        val nodes: Map<TypeId, TypeNode> =
+            mapOf(
+                TypeId("a.First") to ObjectNode(name = "leaf", properties = emptyList()),
+                TypeId("b.Second") to ObjectNode(name = "leaf", properties = emptyList()),
+            )
+        val graph = TypeGraph(root = TypeRef.Ref(TypeId(root)), nodes = nodes)
+
+        // Act
+        val names = graph.jsonTypeNames().mapKeys { it.key.value }
+
+        // Assert
+        names shouldBe mapOf("a.First" to expectedFirst, "b.Second" to expectedSecond)
+    }
+
+    @Test
+    fun `should name a subtype listed twice by its polymorphic type as if it were listed once`() {
+        // Arrange
+        fun graphWith(shapeSubtypes: List<String>): TypeGraph {
+            fun parent(
+                id: String,
+                subtypes: List<String>,
+            ) = PolymorphicNode(
+                name = id,
+                subtypes = subtypes.map { SubtypeRef(TypeId(it)) },
+                discriminator = Discriminator(name = "type"),
+            )
+            val nodes =
+                mapOf(
+                    TypeId("a.Shape") to parent("a.Shape", shapeSubtypes),
+                    TypeId("a.Event") to parent("a.Event", listOf("a.Event.Item")),
+                    TypeId("a.Shape.Item") to ObjectNode(name = "item", properties = emptyList()),
+                    TypeId("a.Event.Item") to ObjectNode(name = "item", properties = emptyList()),
+                )
+            return TypeGraph(root = TypeRef.Ref(TypeId("a.Shape")), nodes = nodes)
+        }
+
+        // Act
+        val once = graphWith(listOf("a.Shape.Item")).jsonTypeNames()
+        val twice = graphWith(listOf("a.Shape.Item", "a.Shape.Item")).jsonTypeNames()
+
+        // Assert
+        twice shouldBe once
+        twice.mapKeys { it.key.value }.filterKeys { it.endsWith(".Item") } shouldBe
+            mapOf("a.Shape.Item" to "Shape.item", "a.Event.Item" to "Event.item")
     }
 }

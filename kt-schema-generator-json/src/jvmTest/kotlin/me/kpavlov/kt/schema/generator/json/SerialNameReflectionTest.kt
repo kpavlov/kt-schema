@@ -295,7 +295,7 @@ class SerialNameReflectionTest {
     @Test
     fun `a custom definition naming strategy keeps the serial name of a unique subtype as its wire value`() {
         // Arrange
-        val strategy = DefinitionNamingStrategy { listOf(it.id.value.substringAfterLast('.')) }
+        val strategy = DefinitionNamingStrategy { listOf(it.defaultCandidates.first().substringAfterLast('.')) }
         val customGenerator =
             ReflectionClassJsonSchemaGenerator(
                 json = Json { encodeDefaults = false },
@@ -309,7 +309,7 @@ class SerialNameReflectionTest {
         val child =
             Json.parseToJsonElement(schema).jsonObject
                 .getValue($$"$defs").jsonObject
-                .getValue("Child").jsonObject
+                .getValue("child").jsonObject
         child.getValue("properties").jsonObject
             .getValue("type").jsonObject
             .getValue("const").jsonPrimitive.content shouldBe "wire.child"

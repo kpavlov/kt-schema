@@ -98,7 +98,7 @@ public class TypeGraphToJsonSchemaTransformer
             val (rootNode, rootJsonName) =
                 when (val root = graph.root) {
                     is TypeRef.Inline -> {
-                        root.node to ((root.node as? NamedTypeNode)?.name ?: rootName.substringAfterLast('.'))
+                        root.node to schemaId((root.node as? NamedTypeNode)?.name ?: rootName.substringAfterLast('.'))
                     }
 
                     is TypeRef.Ref -> {
@@ -106,7 +106,7 @@ public class TypeGraphToJsonSchemaTransformer
                             checkNotNull(graph.nodes[root.id]) {
                                 "Root type '${root.id.value}' not found in type graph"
                             }
-                        node to jsonTypeNames.getValue(root.id)
+                        node to schemaId(jsonTypeNames.getValue(root.id))
                     }
                 }
             // The root is resolved directly rather than as a `$ref`, so its usage-site constraints land on the schema
@@ -648,7 +648,7 @@ public class TypeGraphToJsonSchemaTransformer
                             "Subtype '${subtypeRef.id.value}' not found in type graph"
                         }
                     val typeName = jsonTypeNames.getValue(subtypeRef.id)
-                    val wireName = subtypeRef.wireName(typeName)
+                    val wireName = graph.wireName(subtypeRef, typeName)
 
                     // Register subtype through the shared cycle-safe path
                     ensureNodeInDefinitions(subtypeRef.id, subtypeNode, graph, jsonTypeNames, definitions)
@@ -697,7 +697,7 @@ public class TypeGraphToJsonSchemaTransformer
                             disc.mapping?.let {
                                 node.subtypes.associate { subtype ->
                                     val typeName = jsonTypeNames.getValue(subtype.id)
-                                    subtype.wireName(typeName) to defRef(typeName)
+                                    graph.wireName(subtype, typeName) to defRef(typeName)
                                 }
                             }
                         Discriminator(

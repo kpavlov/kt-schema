@@ -91,7 +91,6 @@ final class me.kpavlov.kt.schema.generator.json/DefinitionNamingContext { // me.
 
 final class me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig : me.kpavlov.kt.schema.generator.json/JsonSchemaConfig { // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
-    constructor <init>(kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean) // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
 
     final val strictMode // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.strictMode|{}strictMode[0]
         final fun <get-strictMode>(): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/FunctionCallingSchemaConfig.strictMode.<get-strictMode>|<get-strictMode>(){}[0]
@@ -141,10 +140,11 @@ final class me.kpavlov.kt.schema.generator.json/TypeGraphToJsonSchemaTransformer
 
 open class me.kpavlov.kt.schema.generator.json/JsonSchemaConfig { // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig|null[0]
     constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ...) // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
-    constructor <init>(kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean, kotlin/Boolean) // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean){}[0]
 
     final val allowAdditionalProperties // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.allowAdditionalProperties|{}allowAdditionalProperties[0]
         final fun <get-allowAdditionalProperties>(): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.allowAdditionalProperties.<get-allowAdditionalProperties>|<get-allowAdditionalProperties>(){}[0]
+    final val definitionNamingStrategy // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.definitionNamingStrategy|{}definitionNamingStrategy[0]
+        final fun <get-definitionNamingStrategy>(): me.kpavlov.kt.schema.generator.json/DefinitionNamingStrategy? // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.definitionNamingStrategy.<get-definitionNamingStrategy>|<get-definitionNamingStrategy>(){}[0]
     final val includeOpenAPIPolymorphicDiscriminator // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.includeOpenAPIPolymorphicDiscriminator|{}includeOpenAPIPolymorphicDiscriminator[0]
         final fun <get-includeOpenAPIPolymorphicDiscriminator>(): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.includeOpenAPIPolymorphicDiscriminator.<get-includeOpenAPIPolymorphicDiscriminator>|<get-includeOpenAPIPolymorphicDiscriminator>(){}[0]
     final val includePolymorphicDiscriminator // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.includePolymorphicDiscriminator|{}includePolymorphicDiscriminator[0]
@@ -159,9 +159,6 @@ open class me.kpavlov.kt.schema.generator.json/JsonSchemaConfig { // me.kpavlov.
         final fun <get-useNullableField>(): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.useNullableField.<get-useNullableField>|<get-useNullableField>(){}[0]
     final val useUnionTypes // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.useUnionTypes|{}useUnionTypes[0]
         final fun <get-useUnionTypes>(): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.useUnionTypes.<get-useUnionTypes>|<get-useUnionTypes>(){}[0]
-
-    final var definitionNamingStrategy // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.definitionNamingStrategy|{}definitionNamingStrategy[0]
-        final fun <get-definitionNamingStrategy>(): me.kpavlov.kt.schema.generator.json/DefinitionNamingStrategy? // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.definitionNamingStrategy.<get-definitionNamingStrategy>|<get-definitionNamingStrategy>(){}[0]
 
     open fun equals(kotlin/Any?): kotlin/Boolean // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.equals|equals(kotlin.Any?){}[0]
     open fun hashCode(): kotlin/Int // me.kpavlov.kt.schema.generator.json/JsonSchemaConfig.hashCode|hashCode(){}[0]

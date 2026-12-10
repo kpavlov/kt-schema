@@ -2,8 +2,12 @@
 
 package me.kpavlov.kt.schema.generator.json
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
 import me.kpavlov.kt.schema.generator.core.ir.Discriminator
@@ -14,6 +18,8 @@ import me.kpavlov.kt.schema.generator.core.ir.TypeGraph
 import me.kpavlov.kt.schema.generator.core.ir.TypeId
 import me.kpavlov.kt.schema.generator.core.ir.TypeNode
 import me.kpavlov.kt.schema.generator.core.ir.TypeRef
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.Test
 
 class DefinitionNamingStrategyTest {
@@ -106,8 +112,10 @@ class DefinitionNamingStrategyTest {
         val names = graph.jsonTypeNames(DefinitionNamingStrategy.Qualified)
 
         // Assert
-        names.getValue(TypeId("a.Item")) shouldBe "item"
-        names.getValue(TypeId("a.Other")) shouldBe "Third.item"
+        assertSoftly(names) {
+            getValue(TypeId("a.Item")) shouldBe "item"
+            getValue(TypeId("a.Other")) shouldBe "Third.item"
+        }
     }
 
     @Test
@@ -124,14 +132,16 @@ class DefinitionNamingStrategyTest {
         twoParentsWithSameSubtypeName.jsonTypeNames(strategy)
 
         // Assert
-        val item = contexts.getValue("a.Shape.Item")
-        item.explicitName shouldBe "item"
-        item.parentNames shouldBe listOf("Shape")
-        item.defaultCandidates shouldBe listOf("item")
-        val shape = contexts.getValue("a.Shape")
-        shape.explicitName shouldBe null
-        shape.parentNames shouldBe emptyList()
-        shape.defaultCandidates shouldBe listOf("a.Shape")
+        assertSoftly(contexts.getValue("a.Shape.Item")) {
+            explicitName shouldBe "item"
+            parentNames shouldBe listOf("Shape")
+            defaultCandidates shouldBe listOf("item")
+        }
+        assertSoftly(contexts.getValue("a.Shape")) {
+            explicitName shouldBe null
+            parentNames shouldBe emptyList()
+            defaultCandidates shouldBe listOf("a.Shape")
+        }
     }
 
     @Test
@@ -170,7 +180,7 @@ class DefinitionNamingStrategyTest {
         val graph = graphOf("a.X" to obj("a.X"), "b.Y" to obj("b.Y"))
         val strategy =
             DefinitionNamingStrategy { context ->
-                listOf("Same", "Same.${context.id.value.substringAfterLast('.')}")
+                listOf("Same", "Same.${context.defaultCandidates.first().substringAfterLast('.')}")
             }
 
         // Act
@@ -181,12 +191,105 @@ class DefinitionNamingStrategyTest {
     }
 
     @Test
+    fun `should ignore duplicate candidates when advancing on a clash`() {
+        // Arrange
+        val graph = graphOf("a.X" to obj("a.X"), "b.Y" to obj("b.Y"))
+        val strategy =
+            DefinitionNamingStrategy { context ->
+                if (context.id.value == "a.X") listOf("A", "A", "B") else listOf("A", "B")
+            }
+
+        // Act
+        val names = graph.jsonTypeNames(strategy)
+
+        // Assert
+        names.byValue() shouldBe mapOf("a.X" to "B", "b.Y" to "B_2")
+    }
+
+    @Test
+    fun `should number types that end up on one name and leave an earlier candidate unused`() {
+        // Arrange
+        val graph = graphOf("a.A" to obj("a.A"), "a.B" to obj("a.B"), "a.C" to obj("a.C"))
+        val strategy =
+            DefinitionNamingStrategy { context ->
+                if (context.id.value == "a.C") listOf("Y") else listOf("X", "Y")
+            }
+
+        // Act
+        val names = graph.jsonTypeNames(strategy)
+
+        // Assert
+        names.byValue() shouldBe mapOf("a.A" to "Y", "a.B" to "Y_2", "a.C" to "Y_3")
+    }
+
+    @Test
     fun `should fail when a strategy returns no candidates`() {
         val graph = graphOf("a.X" to obj("a.X"))
 
         val error = shouldThrow<IllegalStateException> { graph.jsonTypeNames(DefinitionNamingStrategy { emptyList() }) }
 
         error.message shouldStartWith "DefinitionNamingStrategy returned no candidates for 'a.X'"
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["", "  "])
+    fun `should fail when a strategy returns a blank candidate`(blank: String) {
+        val graph = graphOf("a.X" to obj("a.X"))
+
+        val error =
+            shouldThrow<IllegalStateException> { graph.jsonTypeNames(DefinitionNamingStrategy { listOf("X", blank) }) }
+
+        error.message shouldStartWith "DefinitionNamingStrategy returned a blank candidate for 'a.X'"
+    }
+
+    @Test
+    fun `should name the explicit name, not an internal id, when a strategy returns no candidates`() {
+        // Arrange
+        val graph = graphOf("\u00001\u0000Shared" to obj("Shared"))
+
+        // Act
+        val error = shouldThrow<IllegalStateException> { graph.jsonTypeNames(DefinitionNamingStrategy { emptyList() }) }
+
+        // Assert
+        assertSoftly(error.message.shouldNotBeNull()) {
+            shouldContain("'Shared'")
+            shouldNotContain("\u0000")
+        }
+    }
+
+    @Test
+    fun `should name the explicit name, not an internal id, when a strategy returns a blank candidate`() {
+        // Arrange
+        val graph = graphOf("\u00001\u0000Shared" to obj("Shared"))
+
+        // Act
+        val error = shouldThrow<IllegalStateException> { graph.jsonTypeNames(DefinitionNamingStrategy { listOf(" ") }) }
+
+        // Assert
+        assertSoftly(error.message.shouldNotBeNull()) {
+            shouldContain("'Shared'")
+            shouldNotContain("\u0000")
+        }
+    }
+
+    @Test
+    fun `should print the explicit name, not an internal id, in a naming context`() {
+        // Arrange
+        val context =
+            DefinitionNamingContext(
+                id = TypeId("\u00001\u0000Shared"),
+                explicitName = "Shared",
+                parentNames = listOf("Event"),
+                defaultCandidates = listOf("Shared"),
+            )
+
+        // Act
+        val text = context.toString()
+
+        // Assert
+        text shouldBe
+            "DefinitionNamingContext(id=Shared, explicitName=Shared, parentNames=[Event], " +
+            "defaultCandidates=[Shared])"
     }
 
     @Test
@@ -215,10 +318,81 @@ class DefinitionNamingStrategyTest {
     }
 
     @Test
-    fun `should resolve built-in strategies like the boolean flag`() {
-        val graph = twoParentsWithSameSubtypeName
+    fun `should fail when two subtypes without a discriminator value share an explicit node name`() {
+        // Arrange
+        val graph =
+            graphOf(
+                "a.Shape" to sealedParent("a.Shape", "a.Shape.B", "a.Shape.C"),
+                "a.Shape.B" to obj("same"),
+                "a.Shape.C" to obj("same"),
+            )
 
-        graph.jsonTypeNames(shortNames = false) shouldBe graph.jsonTypeNames(DefinitionNamingStrategy.Qualified)
-        graph.jsonTypeNames(shortNames = true) shouldBe graph.jsonTypeNames(DefinitionNamingStrategy.Short)
+        // Act
+        val error = shouldThrow<IllegalStateException> { graph.jsonTypeNames(DefinitionNamingStrategy.Qualified) }
+
+        // Assert
+        error.message shouldBe
+            "Type name 'same' is used by multiple declarations: a.Shape.B, a.Shape.C. " +
+            "Give them distinct @JsonTypeName/@SerialName values."
+    }
+
+    @Test
+    fun `should fail instead of numbering a subtype without a wire value`() {
+        // Arrange
+        val graph =
+            graphOf(
+                "rig.Holder" to obj("rig.Holder"),
+                "rig.Aaa" to obj("rig.Base.Sub"),
+                "rig.Base" to sealedParent("rig.Base", "rig.Base.Sub"),
+                "rig.Base.Sub" to obj("rig.Base.Sub"),
+            )
+
+        // Act
+        val error = shouldThrow<IllegalStateException> { graph.jsonTypeNames(DefinitionNamingStrategy.Qualified) }
+
+        // Assert
+        error.message shouldBe
+            "Type name 'rig.Base.Sub' is used by multiple declarations: rig.Aaa, rig.Base.Sub. " +
+            "Give them distinct @JsonTypeName/@SerialName values or distinct candidates in the naming strategy."
+    }
+
+    @Test
+    fun `should fail when a strategy gives unannotated subtypes of different parents the same name`() {
+        // Arrange
+        val graph =
+            graphOf(
+                "a.Shape" to sealedParent("a.Shape", "a.Foo"),
+                "b.Event" to sealedParent("b.Event", "b.Foo"),
+                "a.Foo" to obj("a.Foo"),
+                "b.Foo" to obj("b.Foo"),
+            )
+        val simpleNames = DefinitionNamingStrategy { context -> listOf(context.id.value.substringAfterLast('.')) }
+
+        // Act
+        val error = shouldThrow<IllegalStateException> { graph.jsonTypeNames(simpleNames) }
+
+        // Assert
+        error.message shouldBe
+            "Type name 'Foo' is used by multiple declarations: a.Foo, b.Foo. " +
+            "Give them distinct @JsonTypeName/@SerialName values or distinct candidates in the naming strategy."
+    }
+
+    @Test
+    fun `should still number a subtype that has its own wire value`() {
+        // Arrange
+        val graph =
+            graphOf(
+                "a.Shape" to sealedParent("a.Shape", "a.Foo", wireNames = mapOf("a.Foo" to "foo")),
+                "b.Event" to sealedParent("b.Event", "b.Foo", wireNames = mapOf("b.Foo" to "foo")),
+                "a.Foo" to obj("a.Foo"),
+                "b.Foo" to obj("b.Foo"),
+            )
+        val simpleNames = DefinitionNamingStrategy { context -> listOf(context.id.value.substringAfterLast('.')) }
+
+        // Act
+        val names = graph.jsonTypeNames(simpleNames)
+
+        // Assert
+        names.byValue().filterKeys { it.endsWith(".Foo") } shouldBe mapOf("a.Foo" to "Foo", "b.Foo" to "Foo_2")
     }
 }

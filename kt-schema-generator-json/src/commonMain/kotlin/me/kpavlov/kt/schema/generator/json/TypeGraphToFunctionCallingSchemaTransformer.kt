@@ -193,7 +193,8 @@ public class TypeGraphToFunctionCallingSchemaTransformer
 
                 is TypeRef.Ref -> {
                     require(depth < MAX_NESTING_DEPTH) {
-                        "Type nesting exceeds $MAX_NESTING_DEPTH levels at '${typeRef.id.value}'. " +
+                        val name = jsonTypeNames[typeRef.id] ?: typeRef.id.value
+                        "Type nesting exceeds $MAX_NESTING_DEPTH levels at '$name'. " +
                             "Recursive or too deeply nested types cannot be represented in a " +
                             "function-calling schema because all types are inlined."
                     }
@@ -423,7 +424,7 @@ public class TypeGraphToFunctionCallingSchemaTransformer
                 node.subtypes.map { subtypeRef ->
                     val subtypeDefinition = convertTypeRef(subtypeRef.ref, graph, jsonTypeNames, depth)
                     val typeName = jsonTypeNames.getValue(subtypeRef.id)
-                    val wireName = subtypeRef.wireName(typeName)
+                    val wireName = graph.wireName(subtypeRef, typeName)
                     subtypeDefinition
                         .let { definition ->
                             @Suppress("UseCheckOrError")

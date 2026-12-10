@@ -7,7 +7,7 @@ import com.networknt.schema.SchemaLocation
 import com.networknt.schema.SchemaRegistry
 import com.networknt.schema.SpecificationVersion
 
-/** Returns a validator for [schema], a generated JSON Schema document. */
+// Returns a validator for [schema], a generated JSON Schema document.
 internal fun validatorOf(schema: String): Schema =
     SchemaRegistry
         .withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
@@ -18,5 +18,5 @@ internal fun validatorOf(schema: String): Schema =
             InputFormat.JSON,
         )
 
-/** Returns the validation errors of the JSON [payload]; empty if it is valid. */
+// Returns the validation errors of the JSON [payload]; empty if it is valid.
 internal fun Schema.errorsOf(payload: String): List<Error> = validate(payload, InputFormat.JSON)
