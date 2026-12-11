@@ -13,12 +13,8 @@ import org.intellij.lang.annotations.Language
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import java.io.File
-import java.io.StringWriter
 import java.nio.file.Path
 import java.util.stream.Stream
-import javax.tools.DiagnosticCollector
-import javax.tools.JavaFileObject
-import javax.tools.ToolProvider
 import kotlin.test.assertFailsWith
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -1892,38 +1888,9 @@ class JsonSchemaProcessorTest {
         tempDir: Path,
         options: List<String> = emptyList(),
     ): Path {
-        val compiler =
-            ToolProvider.getSystemJavaCompiler()
-                ?: error("No system Java compiler available — run on JDK, not JRE")
-
-        val diagnostics = DiagnosticCollector<JavaFileObject>()
         val outputDir = tempDir.resolve("classes")
         outputDir.toFile().mkdirs()
-
-        val sourceFiles = sources.map(JavaSources::of)
-
-        val allOptions = mutableListOf("-d", outputDir.toFile().absolutePath)
-        allOptions.addAll(options)
-
-        val writer = StringWriter()
-        val task =
-            compiler.getTask(
-                writer,
-                null,
-                diagnostics,
-                allOptions,
-                null,
-                sourceFiles,
-            )
-        task.setProcessors(listOf(JsonSchemaProcessor()))
-
-        val success = task.call()
-
-        if (!success) {
-            val messages = diagnostics.diagnostics.joinToString("\n") { it.toString() }
-            error("Compilation failed:\n$messages\nCompiler output:\n$writer")
-        }
-
+        JavaSources.compile(sources, outputDir, JsonSchemaProcessor(), options)
         return outputDir
     }
 

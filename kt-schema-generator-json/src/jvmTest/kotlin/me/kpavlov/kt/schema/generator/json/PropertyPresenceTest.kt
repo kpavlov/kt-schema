@@ -3,7 +3,6 @@ package me.kpavlov.kt.schema.generator.json
 import io.kotest.assertions.json.shouldEqualJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import me.kpavlov.kt.schema.generator.core.ir.Literal
 import me.kpavlov.kt.schema.generator.core.ir.ObjectNode

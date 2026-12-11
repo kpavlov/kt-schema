@@ -37,7 +37,7 @@ class AbstractSchemaGeneratorTest {
 
                 @Suppress("UNCHECKED_CAST")
                 override fun schemaType(): KClass<Map<String, String>> =
-                    mapOf<String, String>()::class as KClass<Map<String, String>>
+                    emptyMap<String, String>()::class as KClass<Map<String, String>>
 
                 override fun encodeToString(schema: Map<String, String>): String = "Schema: $schema"
             }

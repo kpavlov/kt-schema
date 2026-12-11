@@ -251,7 +251,7 @@ internal class JsonSchemaSerializationTest {
             type shouldBe listOf("string")
             nullable shouldBe null
             format shouldBe "email"
-            pattern shouldBe "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+            pattern shouldBe """^[^\s@]+@[^\s@]+\.[^\s@]+$"""
             description shouldBe "Email address"
             minLength shouldBe 5
             maxLength shouldBe 100

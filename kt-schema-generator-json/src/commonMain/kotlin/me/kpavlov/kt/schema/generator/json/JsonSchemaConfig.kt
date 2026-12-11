@@ -207,7 +207,7 @@ public open class JsonSchemaConfig @Suppress("LongParameterList") internal const
         // Validate flag combinations
         require(!useUnionTypes || !useNullableField) {
             "Cannot use both useUnionTypes and useNullableField. " +
-                "Choose one: union types [\"string\", \"null\"] OR nullable field."
+                """Choose one: union types ["string", "null"] OR nullable field."""
         }
 
         require(!includeOpenAPIPolymorphicDiscriminator || includePolymorphicDiscriminator) {

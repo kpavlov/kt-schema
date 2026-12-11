@@ -16,14 +16,16 @@ internal object SourceCodeGeneratorHelpers {
      *
      * Handles:
      * - $ characters (replaced with ${'$'})
-     * - Triple quotes (escaped as \"\"\")
+     * - Triple quotes (third quote replaced with ${'"'})
      *
      * @return String wrapped in triple quotes with proper escaping
      */
     fun String.escapeForKotlinString(): String {
-        val escaped = this.replace("$", $$"${'$'}").replace("\"\"\"", "\\\"\\\"\\\"")
-        return "\"\"\"" + escaped + "\"\"\""
+        val escaped = replace("$", $$"${'$'}").replace(TRIPLE_QUOTE, "\"\"" + $$"${'\"'}")
+        return TRIPLE_QUOTE + escaped + TRIPLE_QUOTE
     }
+
+    private val TRIPLE_QUOTE = "\"".repeat(3)
 
     /**
      * Generates common file header with suppressions.

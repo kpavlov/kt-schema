@@ -3,7 +3,6 @@ package me.kpavlov.kt.schema.generator.reflect
 import me.kpavlov.kt.schema.generator.core.InternalSchemaGeneratorApi
 import me.kpavlov.kt.schema.generator.core.ir.Constraint
 import me.kpavlov.kt.schema.generator.core.ir.Introspections
-import me.kpavlov.kt.schema.generator.core.ir.TypeRef
 import java.lang.reflect.InaccessibleObjectException
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
