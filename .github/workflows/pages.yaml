@@ -12,7 +12,7 @@ on:
       - docs/**
       - Makefile
       - .github/workflows/pages.yaml
-  # Allow running this workflow manually from the Actions tab
+  # Redeploy documentation edits from the selected branch with API docs from the latest release.
   workflow_dispatch:
 
 concurrency:
@@ -50,11 +50,7 @@ jobs:
         with:
           node-version: lts/*
 
-      - name: Build site
-        run: make site
-
-      # API docs describe the latest release, not main. A release event is the release itself.
-      - name: Resolve API docs version
+      - name: Resolve release version for the site and API docs
         id: api
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,6 +59,12 @@ jobs:
           tag="${RELEASE_TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"
           echo "API docs version: $tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build site
+        env:
+          SITE_VERSION: ${{ steps.api.outputs.version }}
+        run: make site VERSION="$SITE_VERSION" VERSION_SUFFIX=
 
       - uses: actions/checkout@v7
         with:
