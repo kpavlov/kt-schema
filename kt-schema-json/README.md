@@ -20,7 +20,7 @@ Type-safe Kotlin models and DSL for [JSON Schema Draft 2020-12](https://json-sch
 ## Features
 
 - ✅ **JSON Schema Draft 2020-12 compliant** type-safe data models
-- ✅ **Type-safe enums** with native Kotlin types (`List<String>`, `List<Number>`, etc.)
+- ✅ **Type-safe enums** with native Kotlin types (`List<String?>`, `List<Number>`, etc.)
 - ✅ **Polymorphism** via oneOf, anyOf, allOf with discriminator support
 - ✅ **Property types**: string, number, integer, boolean, array, object, generic, reference
 - ✅ **Constraints**: required, nullable, enum, const, min/max, length, format, pattern

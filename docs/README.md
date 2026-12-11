@@ -12,6 +12,8 @@ kt-schema generates JSON Schema and LLM function calling schemas from Kotlin and
 path that matches how your models are built and deployed, annotate (or don't), and read the schema from a generated
 extension, a classpath resource or a runtime call.
 
+If you're upgrading from 0.10.0, review the [changes to schema names and nullable enums](configuration.md#upgrading-from-0100).
+
 ## Why kt-schema?
 
 1. **🤖 LLM function calling**: generate tool definitions for OpenAI, Anthropic and MCP directly from Kotlin functions,

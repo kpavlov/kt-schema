@@ -35,6 +35,10 @@ is the short tour; each topic below links to its guide.
 - [JSON Schema DSL](docs/dsl.md)
 - [Project Architecture](docs/architecture.md)
 
+**Upgrading from 0.10.0?** Definition name collisions can now resolve to distinct `$defs` keys, and nullable
+tool parameters accept JSON `null` even when they're enums. Check generated schemas and downstream consumers
+against the [upgrade notes](docs/configuration.md#upgrading-from-0100).
+
 ## Key Features
 
 **Generation Modes:**
@@ -66,7 +70,8 @@ is the short tour; each topic below links to its guide.
 - **Type constraints** (min/max, patterns, formats) from Jakarta Bean Validation annotations, built-in types and the
   JSON Schema DSL
 - **Default values** (compile-time: tracked but not extracted; runtime: fully extracted)
-- **`$ref`/`$defs` deduplication**: named types appear once in `$defs` and are referenced everywhere via `$ref`
+- **`$ref`/`$defs` reuse**: named types have reusable definitions with unique keys and
+  [configurable names](docs/configuration.md#definition-names)
 - **`kotlin.Any`**: maps to the empty schema `{}` (accepts any JSON value)
 
 **Developer Experience:**
