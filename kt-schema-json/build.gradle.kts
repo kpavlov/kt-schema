@@ -4,9 +4,9 @@ import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 plugins {
     kotlin("plugin.serialization")
-    `dokka-convention`
-    `kotlin-multiplatform-convention`
-    `publishing-convention`
+    id("dokka-convention")
+    id("kotlin-multiplatform-convention")
+    id("publishing-convention")
 }
 
 dokka {

@@ -6,7 +6,7 @@ plugins {
     kotlin("plugin.serialization")
     kotlin("jvm") apply true
     alias(libs.plugins.kover) apply false
-    `dokka-convention`
+    id("dokka-convention")
     alias(libs.plugins.knit)
 }
 

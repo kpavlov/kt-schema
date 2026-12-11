@@ -1,6 +1,8 @@
 import dev.detekt.gradle.extensions.FailOnSeverity
 
 plugins {
+    // Loads build-logic and its dependencies (Kotlin, Dokka, publishing) once, for all projects
+    id("kotlin-multiplatform-convention") apply false
     kotlin("plugin.serialization") version libs.versions.kotlin apply false
     alias(libs.plugins.androidLibrary) apply false
     alias(libs.plugins.kover)
