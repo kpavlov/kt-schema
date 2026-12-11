@@ -1,4 +1,6 @@
-## Unreleased
+## 0.11.0
+
+Published: 2026-12-11
 
 ### Added
 
