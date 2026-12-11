@@ -1,7 +1,7 @@
 plugins {
-    `dokka-convention`
-    `kotlin-jvm-convention`
-    `publishing-convention`
+    id("dokka-convention")
+    id("kotlin-jvm-convention")
+    id("publishing-convention")
 }
 
 dokka {
