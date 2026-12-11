@@ -96,7 +96,20 @@ For custom behavior, construct the generator directly with explicit `introspecto
 
 ## @SerialName support
 
-The generator respects `@SerialName` at every level — classes, properties, and enum entries.
+The generator uses serial names for classes, properties and enum entries. Class names serve as candidates
+for schema identifiers such as `$defs` keys. Property and enum entry names follow the names in serialized JSON.
+
+### When types share a serial name
+
+The generator compares serialization descriptors to distinguish types with the same serial name. Subtypes
+of different sealed parents with different property names can get keys such as `Shape.item` and `Event.item`.
+If the property names match but their types differ, the keys can include the property types, such as
+`item_of_String` and `item_of_Int`. The discriminator continues to use the subtype's serial name.
+
+Types with the same descriptor shape can share the first definition the generator encounters, including its
+required fields. If models need distinct schemas and differ only in optionality, deeply nested types or type
+parameters absent from the payload, give them distinct serial names or generate their schemas separately.
+See the [changelog](../CHANGELOG.md) for descriptor matching limits, including generic sealed hierarchies.
 Use it to control the exact names that appear in the generated schema.
 
 ### Renaming properties
@@ -487,9 +500,9 @@ This code generates:
 | Preset    | Description                                                                                    |
 |:----------|:-----------------------------------------------------------------------------------------------|
 | `Default` | Respects default values; nullable fields use union types `["string", "null"]`.                 |
-| `Strict`  | All fields required (including nullable); union types. Use for OpenAI strict function calling. |
+| `Strict`  | All fields required (including nullable); nullable values use Draft 2020-12 null branches or type unions. |
 | `OpenAPI` | OpenAPI 3.0 flavour: nullable fields use `"nullable": true`; includes `discriminator` for polymorphic types. Still emits `$defs`/`$ref` and `{"type": "null"}` for nullable named types, see [Configuration](configuration.md#schema-configuration). For 3.1+ use `Default` or `Strict`. |
-| `Lenient` | Compact and permissive: only non-nullable fields without defaults are required, no null markers, extra properties allowed. Short `$defs` names do not apply to this generator. |
+| `Lenient` | Compact and permissive: only non-nullable fields without defaults are required, no null markers on properties, extra properties allowed. |
 
 ### JsonSchemaConfig reference
 
@@ -502,8 +515,8 @@ This code generates:
 | `includePolymorphicDiscriminator`        | `Boolean` | `true`  | Add a `"type"` property with a constant discriminator value to each polymorphic subtype schema.                        |
 | `includeOpenAPIPolymorphicDiscriminator` | `Boolean` | `false` | Include a `discriminator` mapping object in `oneOf` schemas (OpenAPI 3.x). Requires `includePolymorphicDiscriminator`. |
 | `allowAdditionalProperties`              | `Boolean` | `false` | Omit `additionalProperties` from object schemas (extra properties allowed) instead of emitting `false`. Maps are unaffected. |
-| `shortDefinitionNames`                   | `Boolean` | `false` | Use the shortest unique dotted suffix of the qualified name for `$defs` keys, `$ref`s, the root `$id` and discriminator values. Annotation names are kept unless another type claims the same name; kotlinx.serialization schemas are never shortened. |
-| `definitionNamingStrategy`               | `DefinitionNamingStrategy?` | `null` | Experimental; set with `withDefinitionNamingStrategy(...)`. Proposes `$defs` names as ordered candidates; takes precedence over `shortDefinitionNames`. Names are always unique: a type whose candidates are all claimed is numbered (`item_2`). The built-in strategies first qualify a clashing annotation name by its parent type (`Shape.item`). Discriminator values keep their `@SerialName`/`@JsonTypeName`. |
+| `shortDefinitionNames`                   | `Boolean` | `false` | Select the built-in short naming strategy. The kotlinx.serialization generator skips this setting. |
+| `definitionNamingStrategy`               | `DefinitionNamingStrategy?` | `null` | Experimental. Set with `withDefinitionNamingStrategy(...)` to take precedence over `shortDefinitionNames`. See [Definition names](configuration.md#definition-names). |
 
 > [!NOTE]
 > `useUnionTypes` and `useNullableField` are mutually exclusive. With both `false`, nullable properties carry no null

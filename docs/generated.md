@@ -418,17 +418,33 @@ println(schema.encodeToString(Json { prettyPrint = true }))
 - **`oneOf` with `$ref`**: Each sealed subclass is stored in `$defs` and referenced via `$ref`
 - **Fully qualified names by default**: `$defs` keys and discriminator `const` values use fully qualified class names
   (e.g., `com.example.Animal.Dog`) to avoid collisions across packages
-- **Name overrides**: a subtype annotated with `@SerialName`/`@JsonTypeName` (or another recognized name-override
-  annotation) uses that short name instead of its FQN — like `Cat` above, overridden via `@SerialName("Cat")`.
-  Declarations that share an explicit name are qualified by their parent (`Shape.item`) and otherwise numbered
-  (`item`, `item_2`). Generation fails only for two subtypes of one sealed type that share a discriminator value, and
-  for a subtype without an explicit name that would have to be numbered, as that would change its discriminator value
+- **Name overrides**: `@SerialName("Cat")` gives the subtype above the preferred definition key `Cat` and the
+  discriminator value `"Cat"`. `@JsonTypeName` works the same way when the introspector recognizes it.
 - **Discriminator property**: A `type` field with a `const` value is automatically added to each subtype for runtime
   dispatch. The reflection and KSP front ends take the name from `@JsonClassDiscriminator("...")` or
   `@JsonTypeInfo(property = "...")` on the sealed type or its supertypes; a subtype declaring a property with that name
   fails schema generation
 - **Property inheritance**: Base class properties are included in each subtype
-- **Type safety**: Each subtype gets its own schema definition
+
+#### Definition keys and discriminator values
+
+Suppose two unrelated sealed types, `Shape` and `Event`, each have a subtype with the explicit name `item`.
+When the generator identifies them as distinct types, the default strategy can emit two definitions in the
+same schema.
+
+| Branch | `$ref` target | Discriminator `const` |
+|:-------|:--------------|:-----------------------|
+| `Shape` | `#/$defs/Shape.item` | `"item"` |
+| `Event` | `#/$defs/Event.item` | `"item"` |
+
+The explicit value identifies the subtype in serialized JSON and serves as the key in an OpenAPI
+`discriminator.mapping`. With a [custom naming strategy](configuration.md#definition-names), the mapping
+target follows the new definition key. A subtype without a known wire name uses its resolved definition
+key as the discriminator, so changing the strategy can change which payloads validate.
+
+Within one hierarchy, each subtype needs a distinct discriminator value. Generation also fails if it would
+have to assign a numeric suffix to a subtype that uses its definition name as the discriminator. Give the
+subtypes distinct annotation names or provide unique candidates for subtypes without explicit wire names.
 
 #### Excluding subtypes with @SchemaIgnore
 

@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: Choose a schema flavour (strict, lenient, openapi) and configure which annotations kt-schema recognizes from Jackson, LangChain4j, Koog and your own code.
+description: Choose a schema preset, customize definition names, and configure which annotations kt-schema recognizes.
 menus:
   main:
     name: Configuration
@@ -21,14 +21,16 @@ a case-insensitive shortcut:
 | `lenient` | Compact and permissive: only non-nullable fields without defaults are required, no null markers, extra properties allowed. |
 | `openapi` | OpenAPI 3.0 flavour: nullable types use `"nullable": true`, `oneOf` schemas carry a `discriminator`.                       |
 
-`openapi` class schemas are not drop-in OpenAPI 3.0 Schema Objects: they keep `$schema`, `$id` and `$defs` with
-`#/$defs/...` references, and wrap a nullable named type in `oneOf: [{"type": "null"}, {"$ref": ...}]`. To embed
-one in a 3.0 document, drop `$schema` and `$id`, move `$defs` entries to `components.schemas`, rewrite the
-references to `#/components/schemas/...`, and replace the `oneOf` null wrapper with `nullable: true` on the
-referenced schema. Function schemas inline every type and need no such conversion.
+For OpenAPI 3.0, treat `openapi` output as a starting point. Class schemas retain `$schema`, `$id` and
+`$defs`. When embedding them, remove `$schema` and `$id`, move definitions to `components.schemas` under valid
+component names, and update references and discriminator mapping targets. Convert unsupported keywords such as
+`const` to a single-value `enum`. For a nullable named type, use a nullable variant with an explicit `type`
+and `nullable: true` in the same Schema Object. Keep the original definition for properties that require a
+non-null value. Function schemas inline their types, so they skip the definition move.
+See the [OpenAPI 3.0 Schema Object](https://spec.openapis.org/oas/v3.0.4.html#schema-object).
 
-OpenAPI 3.1 and later use JSON Schema 2020-12 and have no `nullable` keyword. Use `strict` there: its
-`["string", "null"]` form is the one those versions expect.
+For OpenAPI 3.1 or later, use a Draft 2020-12 preset such as `strict` for the JSON Schema representation of nulls.
+See the [OpenAPI 3.1 Schema Object](https://spec.openapis.org/oas/v3.1.1.html#schema-object).
 
 ```kotlin
 // KSP
@@ -54,6 +56,100 @@ valid shortcuts.
 > Nullable collection elements and map values can't be omitted, so they keep an `anyOf` branch with `{"type": "null"}`.
 > Serialize payloads with `explicitNulls = false` (e.g. `Json { explicitNulls = false }`), otherwise an explicit
 > `null` does not validate.
+
+## Definition names
+
+If two models claim the same definition name, kt-schema tries fallback names so that each `$ref` still points to
+the intended type. The naming strategy also supplies the root `$id`.
+
+| Strategy | Preferred name |
+|:---------|:---------------|
+| `DefinitionNamingStrategy.Qualified` (default) | An explicit annotation name or the fully qualified name. |
+| `DefinitionNamingStrategy.Short` | An explicit annotation name or the shortest unique dotted suffix, such as `Payload` or `billing.Payload`. Also selected by `shortDefinitionNames = true`. |
+
+Both built-ins can qualify a clashing explicit name with its sole polymorphic parent, such as `Shape.item`.
+When candidates still collide, the root keeps its name if it is in the collision, and other definitions can gain
+suffixes such as `_2`. See [how this interacts with discriminator values](generated.md#definition-keys-and-discriminator-values).
+The kotlinx.serialization generator skips the built-in `Short` strategy and supports custom strategies.
+
+### Customize the names
+
+Starting in 0.11.0, use the experimental `withDefinitionNamingStrategy` extension when your schema consumers expect specific
+identifiers. The strategy returns a non-empty list of non-blank candidates in preference order. Use
+`defaultCandidates` as a fallback and treat the context's `id` as opaque.
+
+<!--- CLEAR -->
+<!--- INCLUDE
+import io.kotest.assertions.json.shouldEqualJson
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+-->
+
+```kotlin
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import me.kpavlov.kt.schema.generator.core.ExperimentalSchemaGeneratorApi
+import me.kpavlov.kt.schema.generator.json.DefinitionNamingStrategy
+import me.kpavlov.kt.schema.generator.json.JsonSchemaConfig
+import me.kpavlov.kt.schema.generator.json.serialization.SerializationClassJsonSchemaGenerator
+import me.kpavlov.kt.schema.generator.json.withDefinitionNamingStrategy
+
+@Serializable
+@SerialName("com.example.Address")
+data class Address(val city: String)
+
+@Serializable
+@SerialName("com.example.Order")
+data class Order(val shipping: Address)
+
+@OptIn(ExperimentalSchemaGeneratorApi::class)
+fun orderSchema(): String {
+    val naming = DefinitionNamingStrategy { type ->
+        if (type.defaultCandidates.first() == "com.example.Address") {
+            listOf("shipping/Address") + type.defaultCandidates
+        } else {
+            type.defaultCandidates
+        }
+    }
+    val generator = SerializationClassJsonSchemaGenerator(
+        jsonSchemaConfig = JsonSchemaConfig.Default.withDefinitionNamingStrategy(naming),
+    )
+    return generator.generateSchemaString(Order.serializer().descriptor)
+}
+```
+<!--- SUFFIX
+
+fun main() {
+    val schema = Json.parseToJsonElement(orderSchema()).jsonObject
+    schema.getValue("properties").toString() shouldEqualJson
+        $$"""{"shipping":{"$ref":"#/$defs/shipping~1Address"}}"""
+    check("shipping/Address" in schema.getValue($$"$defs").jsonObject)
+}
+-->
+<!--- KNIT example-knit-configuration-01.kt -->
+
+The definition key is `shipping/Address`, so the shipping property references `#/$defs/shipping~1Address`.
+The reference escapes the slash as part of a single [JSON Pointer token](https://datatracker.ietf.org/doc/html/rfc6901#section-6).
+
+For KSP or Java APT, pass the strategy through the [custom processor configuration](#schema-configuration).
+Function-calling schemas inline types and ignore the definition naming strategy.
+
+## Upgrading from 0.10.0
+
+Review these changes before adopting 0.11.0.
+
+- **Regenerate schemas and review consumers that hard-code identifiers.** Adding a type with a conflicting name
+  can change an existing `$defs` key. Reference fragments now escape JSON Pointer tokens and percent-encode
+  characters such as spaces and non-ASCII text. The root `$id` is URI-encoded too, so `Order #1` becomes
+  `Order%20%231`. Update snapshots, schema registries and external references that depend on the old text.
+- **Update nullable enum handling.** A [nullable enum parameter](function-calling.md#nullable-parameters) now
+  lists JSON `null` in `enum` when the schema represents explicit nulls. If you read
+  `StringPropertyDefinition.enum`, handle nullable elements in its new `List<String?>?` type.
+  See the [DSL example](dsl.md#nullable-string-enums).
+- **Rebuild affected non-JVM binaries.** Recompile Native, JS and Wasm code compiled against the old
+  six-parameter constructors of `JsonSchemaConfig` or `FunctionCallingSchemaConfig`.
+
+See the [changelog](../CHANGELOG.md) for all changes and serialization edge cases.
 
 ## Multi-Framework Annotation Support
 
@@ -230,7 +326,7 @@ val schema = generator.generateSchema(Customer::class)
 // Schema includes all Jackson descriptions!
 ```
 
-<!--- KNIT example-knit-configuration-01.kt -->
+<!--- KNIT example-knit-configuration-02.kt -->
 
 ### Example: LangChain4j Integration
 
@@ -259,7 +355,7 @@ val generator = ReflectionFunctionCallingSchemaGenerator.Default
 val schema = generator.generateSchema(SearchQuery::class.constructors.first())
 ```
 
-<!--- KNIT example-knit-configuration-02.kt -->
+<!--- KNIT example-knit-configuration-03.kt -->
 
 ### Example: Koog AI Agents
 
@@ -288,7 +384,7 @@ data class Product(
 )
 ```
 
-<!--- KNIT example-knit-configuration-03.kt -->
+<!--- KNIT example-knit-configuration-04.kt -->
 
 ### Precedence Rules
 

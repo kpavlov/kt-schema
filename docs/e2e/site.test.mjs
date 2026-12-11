@@ -51,12 +51,16 @@ describe("every page", () => {
           const internal = [...new Set([...document.links].filter((a) => a.origin === location.origin).map((a) => a.origin + a.pathname))]
           return {
             title: document.title, h1: document.querySelector("h1")?.textContent,
+            markdownAlternate: document.querySelector('link[rel="alternate"][type="text/markdown"]')?.getAttribute("href"),
+            documentationIndex: document.querySelector('link[rel="alternate"][type="text/plain"]')?.getAttribute("href"),
             overflow: document.documentElement.scrollWidth > innerWidth,
             brokenImages: [...document.images].filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src),
             brokenLinks: (await Promise.all(internal.map((u) => fetch(u).then((x) => [u, x.status])))).filter(([, s]) => s !== 200),
             leaked: /\\[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\\]|<!---|INCLUDE/.test(document.querySelector("main").innerText),
           } })()`)
         assert.ok(r.title && r.h1, "page needs a <title> and an <h1>")
+        assert.equal(r.markdownAlternate, `/kt-schema/${path}index.md`)
+        assert.equal(r.documentationIndex, path === "" ? "/kt-schema/llms.txt" : undefined)
         assert.deepEqual(page.problems, [], "console errors or failed requests")
         assert.equal(r.overflow, false, "page scrolls horizontally")
         assert.deepEqual(r.brokenImages, [])

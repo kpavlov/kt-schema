@@ -10,6 +10,12 @@
   <meta name="description" content="{{ $description }}">
   {{- if ne .Kind "404" }}
   <link rel="canonical" href="{{ .Permalink }}">
+  {{- with .OutputFormats.Get "markdown" }}
+  <link rel="alternate" type="text/markdown" href="{{ .RelPermalink }}" title="Markdown">
+  {{- end }}
+  {{- with .OutputFormats.Get "llms" }}
+  <link rel="alternate" type="text/plain" href="{{ .RelPermalink }}" title="Documentation index">
+  {{- end }}
   <meta property="og:type" content="{{ cond .IsHome "website" "article" }}">
   <meta property="og:site_name" content="{{ site.Title }}">
   <meta property="og:title" content="{{ cond .IsHome site.Title $title }}">

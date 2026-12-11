@@ -206,9 +206,10 @@ Generates:
 }
 ```
 
-**Note**: Even nullable parameters are in `required` array. The `null` type in the union indicates optionality.
+With the default strict preset, nullable parameters appear in `required`. Callers send the property with
+an explicit JSON `null` when they have no value.
 
-A nullable enum parameter also lists `null` in its `enum`, because a value must satisfy both `type` and `enum`:
+For an enum parameter such as `level: LogLevel?`, both `type` and `enum` must allow `null`:
 
 ```json
 {
@@ -217,7 +218,9 @@ A nullable enum parameter also lists `null` in its `enum`, because a value must 
 }
 ```
 
-MCP Inspector reports the `["string", "null"]` form as a `type-union` warning. The form is valid JSON Schema 2020-12 and is the one OpenAI strict mode documents for nullable fields; Anthropic strict tool use accepts it too. For a client that maps tool schemas onto the OpenAPI 3.0 subset, use `FunctionCallingSchemaConfig.OpenAPI`, which emits `"nullable": true`.
+For clients that expect OpenAPI 3.0-style nullability, `FunctionCallingSchemaConfig.OpenAPI` emits
+`"type": "string"` and `"nullable": true` alongside the same `enum` array. The `Lenient` preset allows callers
+to omit a nullable enum property and lists only its enum values.
 
 For more details on function calling schemas and OpenAI compatibility,
 see [kt-schema-json/README.md](../kt-schema-json/README.md#function-calling-schema-for-llm-apis).
