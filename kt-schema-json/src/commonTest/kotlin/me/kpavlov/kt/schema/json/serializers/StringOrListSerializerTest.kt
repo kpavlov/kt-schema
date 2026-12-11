@@ -19,7 +19,7 @@ class StringOrListSerializerTest {
 
     @Test
     fun `deserialize json array to list`() {
-        val jsonInput = "[\"value1\", \"value2\"]"
+        val jsonInput = """["value1", "value2"]"""
         val expected = listOf("value1", "value2")
 
         val result = Json.decodeFromString(StringOrListSerializer(), jsonInput)
@@ -68,7 +68,7 @@ class StringOrListSerializerTest {
     @Test
     fun `serialize multiple elements list to json array`() {
         val input = listOf("value1", "value2")
-        val expectedJson = "[\"value1\",\"value2\"]"
+        val expectedJson = """["value1","value2"]"""
 
         val result = Json.encodeToString(StringOrListSerializer(), input)
 

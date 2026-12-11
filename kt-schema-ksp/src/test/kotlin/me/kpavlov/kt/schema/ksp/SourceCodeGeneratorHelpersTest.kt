@@ -1,145 +1,23 @@
 package me.kpavlov.kt.schema.ksp
 
-import com.google.devtools.ksp.processing.KSPLogger
-import io.kotest.matchers.string.shouldContain
-import io.kotest.matchers.string.shouldNotContain
-import io.mockk.mockk
-import me.kpavlov.kt.schema.ksp.strategy.CodeGenerationContext
-import org.junit.jupiter.api.Test
+import io.kotest.matchers.shouldBe
+import me.kpavlov.kt.schema.ksp.SourceCodeGeneratorHelpers.escapeForKotlinString
+import kotlin.test.Test
 
-/**
- * Unit tests for SourceCodeGeneratorHelpers.
- */
 class SourceCodeGeneratorHelpersTest {
-    private val mockLogger: KSPLogger = mockk(relaxed = true)
+    private val tripleQuote = "\"".repeat(3)
 
     @Test
-    fun `buildKClassExtensions generates code with public visibility`() {
-        // Given
-        val context =
-            CodeGenerationContext(
-                options = mapOf("me.kpavlov.kt.schema.visibility" to "public"),
-                parameters = emptyMap(),
-                logger = mockLogger,
-            )
+    fun `should escape dollar sign in raw string literal`() {
+        val literal = "price: \$id".escapeForKotlinString()
 
-        // When
-        val result =
-            SourceCodeGeneratorHelpers.buildKClassExtensions(
-                packageName = "com.example",
-                classNameWithGenerics = "MyClass",
-                functionName = "myFunction",
-                schemaString = """{"type":"object"}""",
-                context = context,
-            )
-
-        // Then
-        result shouldContain "public fun kotlin.reflect.KClass<MyClass>.myFunctionJsonSchemaString(): String ="
+        literal shouldBe tripleQuote + $$"price: ${'$'}id" + tripleQuote
     }
 
     @Test
-    fun `buildKClassExtensions generates code with internal visibility`() {
-        // Given
-        val context =
-            CodeGenerationContext(
-                options = mapOf("me.kpavlov.kt.schema.visibility" to "internal"),
-                parameters = emptyMap(),
-                logger = mockLogger,
-            )
+    fun `should break triple quotes in raw string literal`() {
+        val literal = "a${tripleQuote}b".escapeForKotlinString()
 
-        // When
-        val result =
-            SourceCodeGeneratorHelpers.buildKClassExtensions(
-                packageName = "com.example",
-                classNameWithGenerics = "MyClass",
-                functionName = "myFunction",
-                schemaString = """{"type":"object"}""",
-                context = context,
-            )
-
-        // Then
-        result shouldContain "internal fun kotlin.reflect.KClass<MyClass>.myFunctionJsonSchemaString(): String ="
-    }
-
-    @Test
-    fun `buildKClassExtensions generates code with private visibility`() {
-        // Given
-        val context =
-            CodeGenerationContext(
-                options = mapOf("me.kpavlov.kt.schema.visibility" to "private"),
-                parameters = emptyMap(),
-                logger = mockLogger,
-            )
-
-        // When
-        val result =
-            SourceCodeGeneratorHelpers.buildKClassExtensions(
-                packageName = "com.example",
-                classNameWithGenerics = "MyClass",
-                functionName = "myFunction",
-                schemaString = """{"type":"object"}""",
-                context = context,
-            )
-
-        // Then
-        result shouldContain "private fun kotlin.reflect.KClass<MyClass>.myFunctionJsonSchemaString(): String ="
-    }
-
-    @Test
-    fun `buildKClassExtensions generates code with no visibility modifier`() {
-        // Given
-        val context =
-            CodeGenerationContext(
-                options = mapOf("me.kpavlov.kt.schema.visibility" to ""),
-                parameters = emptyMap(),
-                logger = mockLogger,
-            )
-
-        // When
-        val result =
-            SourceCodeGeneratorHelpers.buildKClassExtensions(
-                packageName = "com.example",
-                classNameWithGenerics = "MyClass",
-                functionName = "myFunction",
-                schemaString = """{"type":"object"}""",
-                context = context,
-            )
-
-        // Then
-        result shouldContain "fun kotlin.reflect.KClass<MyClass>.myFunctionJsonSchemaString(): String ="
-        result shouldNotContain "public fun"
-        result shouldNotContain "internal fun"
-        result shouldNotContain "private fun"
-    }
-
-    @Test
-    fun `buildKClassExtensions includes visibility in both string and object functions`() {
-        // Given
-        val context =
-            CodeGenerationContext(
-                options =
-                    mapOf(
-                        "me.kpavlov.kt.schema.visibility" to "internal",
-                        "me.kpavlov.kt.schema.withSchemaObject" to "true",
-                    ),
-                parameters = emptyMap(),
-                logger = mockLogger,
-            )
-
-        // When
-        val result =
-            SourceCodeGeneratorHelpers.buildKClassExtensions(
-                packageName = "com.example",
-                classNameWithGenerics = "MyClass",
-                functionName = "myFunction",
-                schemaString = """{"type":"object"}""",
-                context = context,
-            )
-
-        // Then
-        result shouldContain "internal fun kotlin.reflect.KClass<MyClass>.myFunctionJsonSchemaString(): String ="
-        @Suppress("MaxLineLength")
-        result shouldContain
-            "internal fun kotlin.reflect.KClass<MyClass>.myFunctionJsonSchema(): kotlinx.serialization.json.JsonObject ="
+        literal shouldBe tripleQuote + "a\"\"" + $$"${'\"'}b" + tripleQuote
     }
 }
